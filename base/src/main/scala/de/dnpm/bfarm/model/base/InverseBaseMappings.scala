@@ -26,7 +26,6 @@ trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submissi
       val (reasonResearchConsentMissing,researchConsents) =
         metadata.researchConsents match { 
           // Case: At least one entry
-
           case items @ _ :: _ => 
             val (justifications,scopes) = items.partitionMap(item =>
               Ior.fromOptions(
@@ -52,14 +51,14 @@ trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submissi
               case _ => throw new IllegalStateException("Both researchConsents and noScopeJustification are undefined")
             }          
           
-          //WARNING: In case items empty, "reasonResearchConsentMissing" value must be pulled out of thin air
-          case Nil   => Some(mvh.BroadConsent.ReasonMissing.OrganizationalIssues) -> None
+          // WARNING: In case items empty, "reasonResearchConsentMissing" value must be pulled out of thin air
+          case Nil => Some(mvh.BroadConsent.ReasonMissing.OrganizationalIssues) -> None
         }
  
     mvh.Submission.Metadata(
       `type`        = metadata.submission.`type`,
       transferTAN   = metadata.tanC,
-      // TODO: mvh.Submission-Metadata.episodeOfCare is not modelled in BfArM schema.
+      // TODO: mvh.Submission.Metadata.episodeOfCare is not modelled in BfArM schema.
       // In principle, Metadata.localCaseId matches this better than Id[Patient]. Consider re-modelling!
       episodeOfCare = None,
       modelProjectConsent = mvh.ModelProjectConsent(
@@ -89,7 +88,7 @@ trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submissi
 
   implicit val patientMapping: Metadata => Patient =
     metadata => Patient(
-      //TODO: The Patient-ID is not properly modelled in BfArM-Schema: current field "Metadata.localCaseId" is questionable for this purpose and not required).
+      //TODO: The Patient-ID is not properly modelled in BfArM-Schema: current field "Metadata.localCaseId" is questionable for this purpose and not required.
       // It thus has to be pulled out of thin air. Handling to be re-considered
       id = metadata.localCaseId.getOrElse(throw new IllegalStateException("Missing Patient ID")),
       gender = Coding(metadata.gender),
@@ -103,8 +102,15 @@ trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submissi
       address = Some(Address(Address.MunicipalityCode(metadata.addressAGS)))
     )
 
+/*
+  implicit val metadataPatiantMapping: Metadata => (mvh.Submission.Metadata,Patient) =
+    metadata => (
+      metadata.mapTo[mvh.Submission.Metadata],
+      metadata.mapTo[Patient]
+    ) 
+*/
 
 
-  implicit val submission: UseCaseSubmission => mvh.Submission[RecordType]
+  implicit val submissionMapping: UseCaseSubmission => mvh.Submission[RecordType]
 
 }

@@ -18,7 +18,6 @@ import de.dnpm.dip.service.mvh.{
   UseCase
 }
 import de.dnpm.dip.util.mapping.syntax._
-//import play.api.libs.json.Json
 
 
 trait Mappings[RecordType <: PatientRecord,UseCaseSubmission <: de.dnpm.bfarm.model.base.Submission[_,_,_,_]]
@@ -170,7 +169,6 @@ trait Mappings[RecordType <: PatientRecord,UseCaseSubmission <: de.dnpm.bfarm.mo
                 },
                 presentationDate = consent.date,
                 scope = Some(consent),
-//                Some(Json.toJson(consent)),
                 noScopeJustification = None
               )
             )

@@ -18,7 +18,7 @@ import de.dnpm.dip.model.{
   BaseVariant,
   CarePlan,
   Chromosome,
-  NGSReport
+//  NGSReport
 }
 import de.dnpm.dip.rd.model._
 import RDCase.{
@@ -29,34 +29,10 @@ import mvh.extensions._
 
 
 
-trait RDMappings extends Mappings[RDPatientRecord,RDSubmission]
+trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappings
 {
 
   override val useCase: mvh.UseCase.Value = mvh.UseCase.RD
-
-
-  protected implicit val diagnosisExtent: RDDiagnosis.FamilyControlLevel.Value => RDCase.Diagnosis.Extent.Value =
-    Map(
-      RDDiagnosis.FamilyControlLevel.Single -> Diagnosis.Extent.SingleGenome,
-      RDDiagnosis.FamilyControlLevel.Duo    -> Diagnosis.Extent.DuoGenome,
-      RDDiagnosis.FamilyControlLevel.Trio   -> Diagnosis.Extent.TrioGenome
-    )
-
-  protected implicit val prioRdExtent: RDDiagnosis.FamilyControlLevel.Value => RDCase.PriorRD.Extent.Value =
-    Map(
-      RDDiagnosis.FamilyControlLevel.Single -> PriorRD.Extent.Single,
-      RDDiagnosis.FamilyControlLevel.Duo    -> PriorRD.Extent.Duo,
-      RDDiagnosis.FamilyControlLevel.Trio   -> PriorRD.Extent.Trio
-    )
-
-  protected implicit val diagnosisStatus: RDDiagnosis.VerificationStatus.Value => RDCase.Diagnosis.Status.Value =
-    Map(
-      RDDiagnosis.VerificationStatus.Confirmed   -> Diagnosis.Status.ConfirmedGeneticDiagnosis,
-      RDDiagnosis.VerificationStatus.Partial     -> Diagnosis.Status.PartialGeneticDiagnosis,
-      RDDiagnosis.VerificationStatus.Provisional -> Diagnosis.Status.SuspectedGeneticDiagnosis,
-      RDDiagnosis.VerificationStatus.Unconfirmed -> Diagnosis.Status.NoGeneticDiagnosis
-    )
-
 
   protected implicit val diagnosisMapping: RDPatientRecord => RDCase.Diagnosis =
     record =>
@@ -97,48 +73,6 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission]
       _ => PriorRD.DiagnosticAssessment.Other
     )
 
-   implicit val diagnosticType: NGSReport.Type.Value => DiagnosticType.Value =
-     Map(
-       NGSReport.Type.Array           -> DiagnosticType.Array,
-       NGSReport.Type.Single          -> DiagnosticType.Single,
-       NGSReport.Type.Karyotyping     -> DiagnosticType.Karyotyping,
-       NGSReport.Type.Panel           -> DiagnosticType.Panel,
-       NGSReport.Type.Exome           -> DiagnosticType.Exome,
-       NGSReport.Type.GenomeShortRead -> DiagnosticType.GenomeShortRead,
-       NGSReport.Type.GenomeLongRead  -> DiagnosticType.GenomeLongRead,
-       NGSReport.Type.Other           -> DiagnosticType.Other
-     )
-   
-
-  import Hospitalization.{ 
-    NumberOfStays,
-    NumberOfDays
-  }
-
-  import PriorRD.Hospitalizations
-  import PriorRD.HospitalizationDays
-
-
-  implicit val hospitalizations: NumberOfStays.Value => Hospitalizations.Value = 
-    Map(
-      NumberOfStays.Zero            -> Hospitalizations.Zero,
-      NumberOfStays.UpToFive        -> Hospitalizations.UpToFive,
-      NumberOfStays.UpToTen         -> Hospitalizations.UpToTen,
-      NumberOfStays.UpToFifteen     -> Hospitalizations.UpToFifteen,
-      NumberOfStays.OverFifteen     -> Hospitalizations.MoreThanFifteen,
-      NumberOfStays.Unknown         -> Hospitalizations.Unknown
-    )
-
-  implicit val hospitalizationDays: NumberOfDays.Value => HospitalizationDays.Value = 
-    Map(
-      NumberOfDays.Zero          -> HospitalizationDays.Zero,
-      NumberOfDays.UpToFive      -> HospitalizationDays.UpToFive,
-      NumberOfDays.UpToFifteen   -> HospitalizationDays.UpToFifteen,
-      NumberOfDays.UpToFifty     -> HospitalizationDays.UpToFifty,
-      NumberOfDays.OverFifty     -> HospitalizationDays.MoreThanFifty,
-      NumberOfDays.Unknown       -> HospitalizationDays.Unknown
-    )
-
 
   protected implicit val priorRD: RDPatientRecord => Option[List[PriorRD]] =  
     record => for {
@@ -157,10 +91,10 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission]
         Some(priorDiagnostics.issuedOn),
         priorDiagnostics.conclusion.map(_.code.enumValue.mapTo[PriorRD.DiagnosticAssessment.Value])
           .getOrElse(PriorRD.DiagnosticAssessment.Other),
-        record.hospitalization.map(_.numberOfStays.code.enumValue.mapTo[Hospitalizations.Value])
-          .getOrElse(Hospitalizations.Unknown),
-        record.hospitalization.map(_.numberOfDays.code.enumValue.mapTo[HospitalizationDays.Value])
-          .getOrElse(HospitalizationDays.Unknown),
+        record.hospitalization.map(_.numberOfStays.code.enumValue.mapTo[PriorRD.Hospitalizations.Value])
+          .getOrElse(PriorRD.Hospitalizations.Unknown),
+        record.hospitalization.map(_.numberOfDays.code.enumValue.mapTo[PriorRD.HospitalizationDays.Value])
+          .getOrElse(PriorRD.HospitalizationDays.Unknown),
         YearMonth.from(record.episodesOfCare.toList.map(_.period.start).min)
       )
     )
