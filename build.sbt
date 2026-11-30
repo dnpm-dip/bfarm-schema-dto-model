@@ -108,7 +108,7 @@ lazy val dependencies =
   new {
     val scalatest             = "org.scalatest" %% "scalatest"             % "3.2.20"
     val json_schema_validator = "com.networknt" %  "json-schema-validator" % "1.5.9"
-    val service_base          = "de.dnpm.dip"   %% "service-base"          % "1.5.4"
+    val service_base          = "de.dnpm.dip"   %% "service-base"          % "1.5.7"
     val mtb_dtos              = "de.dnpm.dip"   %% "mtb-dto-model"         % "1.2.4"
     val rd_dtos               = "de.dnpm.dip"   %% "rd-dto-model"          % "1.2.2"
     val generators            = "de.ekut.tbi"   %% "generators"            % "1.0.0"

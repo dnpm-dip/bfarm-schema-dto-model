@@ -7,7 +7,6 @@ import java.time.{
 }
 import play.api.libs.json.{
   Json,
-  JsValue,
   Format,
   OFormat
 }
@@ -149,7 +148,8 @@ object Metadata
   (
     schemaVersion: Option[String],
     presentationDate: LocalDate,
-    scope: Option[JsValue],
+    scope: Option[mvh.BroadConsent],
+//    scope: Option[JsValue],
     noScopeJustification: Option[ResearchConsent.NoScopeJustification.Value]
   )
 

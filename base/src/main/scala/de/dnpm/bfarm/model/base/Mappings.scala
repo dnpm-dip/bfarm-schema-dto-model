@@ -18,7 +18,7 @@ import de.dnpm.dip.service.mvh.{
   UseCase
 }
 import de.dnpm.dip.util.mapping.syntax._
-import play.api.libs.json.Json
+//import play.api.libs.json.Json
 
 
 trait Mappings[RecordType <: PatientRecord,UseCaseSubmission <: de.dnpm.bfarm.model.base.Submission[_,_,_,_]]
@@ -164,13 +164,14 @@ trait Mappings[RecordType <: PatientRecord,UseCaseSubmission <: de.dnpm.bfarm.mo
           metadata.researchConsents.map(
             _.map(
               consent => ResearchConsent(
-                consent.version.collect { 
+                schemaVersion = consent.version.collect { 
                   case version if consentPackageVersions contains version        => version
                   case version if consentProfileVersionMappings contains version => consentProfileVersionMappings(version)
                 },
-                consent.date,
-                Some(Json.toJson(consent)),
-                None
+                presentationDate = consent.date,
+                scope = Some(consent),
+//                Some(Json.toJson(consent)),
+                noScopeJustification = None
               )
             )
           )

@@ -29,6 +29,11 @@ final case class Config
   def submitterId(site: Code[Site]): Id[Site] =
     sites(site).submitterId
 
+  def site(id: Id[Site]): Option[Code[Site]] =
+    sites.collectFirst {
+      case (site,siteInfo) if siteInfo.submitterId == id => site
+    }
+
   def gdcId(site: Code[Site]): Id[GDC] =
     sites(site).gdcId
 }
