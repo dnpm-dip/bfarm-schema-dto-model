@@ -7,7 +7,6 @@ import de.dnpm.dip.coding.Coding
 import de.dnpm.dip.model.{
   Address,
   HealthInsurance,
-//  Id,
   Patient,
   PatientRecord,
   Site
@@ -90,25 +89,18 @@ trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submissi
     metadata => Patient(
       //TODO: The Patient-ID is not properly modelled in BfArM-Schema: current field "Metadata.localCaseId" is questionable for this purpose and not required.
       // It thus has to be pulled out of thin air. Handling to be re-considered
-      id = metadata.localCaseId.getOrElse(throw new IllegalStateException("Missing Patient ID")),
-      gender = Coding(metadata.gender),
-      birthDate = metadata.birthDate,
-      dateOfDeath = None, //TODO: check FollowUps for presence of dateOfDeath and update accordingly
-      managingSite = config.site(metadata.submission.submitterId).map(code => Coding[Site](code.value)),
+      id              = metadata.localCaseId.getOrElse(throw new IllegalStateException("Missing Patient ID")),
+      gender          = Coding(metadata.gender),
+      birthDate       = metadata.birthDate,
+      dateOfDeath     = None, //TODO: check FollowUps for presence of dateOfDeath and update accordingly
+      managingSite    = config.site(metadata.submission.submitterId).map(code => Coding[Site](code.value)),
       healthInsurance = Patient.Insurance(
         Coding[HealthInsurance.Type.Value](metadata.coverageType.value),
         None
       ),
-      address = Some(Address(Address.MunicipalityCode(metadata.addressAGS)))
+      address         = Some(Address(Address.MunicipalityCode(metadata.addressAGS)))
     )
 
-/*
-  implicit val metadataPatiantMapping: Metadata => (mvh.Submission.Metadata,Patient) =
-    metadata => (
-      metadata.mapTo[mvh.Submission.Metadata],
-      metadata.mapTo[Patient]
-    ) 
-*/
 
 
   implicit val submissionMapping: UseCaseSubmission => mvh.Submission[RecordType]

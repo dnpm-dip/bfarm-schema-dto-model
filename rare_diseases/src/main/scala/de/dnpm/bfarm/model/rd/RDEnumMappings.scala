@@ -7,14 +7,10 @@ import de.dnpm.bfarm.model.base.{
 }
 import de.dnpm.dip.model.NGSReport
 import de.dnpm.dip.rd.model._
-//import RDNGSReport.Conclusion._
 import Hospitalization.{
   NumberOfStays,
   NumberOfDays
 }
-//import RDCase.PriorRD.Hospitalizations
-//import RDCase.PriorRD.HospitalizationDays
-
 
 
 trait RDEnumMappings extends EnumMappings
@@ -47,7 +43,6 @@ trait RDEnumMappings extends EnumMappings
       RDDiagnosis.VerificationStatus.Unconfirmed -> RDCase.Diagnosis.Status.NoGeneticDiagnosis
     )
 
-//  implicit val verificationStatus: Map[RDCase.Diagnosis.Status.Value,RDDiagnosis.VerificationStatus.Value] =
   implicit val verificationStatus: RDCase.Diagnosis.Status.Value => RDDiagnosis.VerificationStatus.Value =
     inverse(diagnosisStatus)
       .orElse { 
@@ -101,7 +96,6 @@ trait RDEnumMappings extends EnumMappings
       NumberOfDays.Unknown       -> RDCase.PriorRD.HospitalizationDays.Unknown
     )
 
-/*
   implicit val hpoTermStatus: Map[HPOTerm.Status.Value,RDFollowUp.PhenotypeChange.Value] =
     Map(
       HPOTerm.Status.Unchanged -> RDFollowUp.PhenotypeChange.Unchanged,
@@ -109,7 +103,8 @@ trait RDEnumMappings extends EnumMappings
       HPOTerm.Status.Degraded  -> RDFollowUp.PhenotypeChange.Degraded,
       HPOTerm.Status.Abated    -> RDFollowUp.PhenotypeChange.NoLongerObserved
     )
-*/
-}
 
-//object RDEnumMappings extends RDEnumMappings
+  implicit val phenotypechange: Map[RDFollowUp.PhenotypeChange.Value,HPOTerm.Status.Value] =
+    inverse(hpoTermStatus)
+
+}

@@ -1,14 +1,18 @@
 package de.dnpm.bfarm.model.rd
 
 
+import scala.reflect.ClassTag 
+import scala.util.chaining._
 import cats.data.NonEmptyList
 import de.dnpm.dip.util.mapping.syntax._
 import de.dnpm.dip.service.mvh
 import de.dnpm.dip.coding.Coding
+import de.dnpm.dip.model
 import de.dnpm.dip.model.{
   History,
   Id,
   Patient,
+  Period,
   Reference
 }
 import de.dnpm.dip.rd.model._
@@ -21,19 +25,38 @@ import RDFollowUp.PhenotypeChange._
 trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord] with RDEnumMappings
 {
 
+  protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
+    Id(s"${tag.runtimeClass.getSimpleName}_$idx")
+
+
   override implicit val submissionMapping: RDSubmission => mvh.Submission[RDPatientRecord] = {
     case RDSubmission(metaData,RDCase(diagnosisRd,_),_,_,followUp) =>
 
       @annotation.unused
       val metadata = metaData.mapTo[mvh.Submission.Metadata]
 
+      val dateOfDeath =
+        followUp.flatMap(
+          _.followUpRds.collectFirst { case fu if fu.deathDate.isDefined => fu.deathDate.map(_.atEndOfMonth) }.flatten
+        )
+
       @annotation.unused
-      val patient  = metaData.mapTo[Patient]
+      val patient = metaData.mapTo[Patient].pipe(_.copy(dateOfDeath = dateOfDeath))
+
+      @annotation.unused
+      val episodeOfCare = RDEpisodeOfCare(
+        id = newId[RDEpisodeOfCare](1),
+        patient = Reference.to(patient),
+        period = Period(
+          start = diagnosisRd.molecularBoardDecisionDate,
+          end   = dateOfDeath
+        )
+      )
 
       @annotation.unused
       val diagnoses = NonEmptyList.one(
         RDDiagnosis(
-          id                 = Id[RDDiagnosis]("TODO"),   //TODO: Generate ID
+          id                 = Id[RDDiagnosis](s"${patient.id}_Diag_1"),   //TODO: Generate ID
           patient            = Reference.to(patient),
           recordedOn         = diagnosisRd.molecularBoardDecisionDate,  //TODO: How to infer recording date?
           onsetDate          = Some(diagnosisRd.symptomOnsetDate),
@@ -45,69 +68,90 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         )
       )
 
-    @annotation.unused
-    val rawHpoTerms = diagnosisRd.phenotypes.map(
-      hpoCoding => HPOTerm(
-        id         = Id[HPOTerm]("TODO"),   //TODO: Generate ID
-        patient    = Reference.to(patient),
-        recordedOn = Some(diagnosisRd.molecularBoardDecisionDate),
-        onsetDate  = Some(diagnosisRd.symptomOnsetDate),
-        value      = hpoCoding,
-        status     = None 
-      )
-    )
 
-    @annotation.unused
-    val hpoTermsWithStatus = followUp match { 
-
-      case Some(RDFollowUps(followUpRds)) => 
-        followUpRds.foldLeft(rawHpoTerms)(
-          (hpoTerms,fu) => fu.phenotypes match { 
-            case Some(changes) if changes.nonEmpty =>
-              changes.foldLeft(hpoTerms){
-
-                // Append "NewlyAdded" HPO-Term accordingly...
-                case (acc,RDFollowUp.PhenotypeChange(coding,NewlyAdded)) =>
-                  acc :+ HPOTerm(
-                    id         = Id[HPOTerm]("TODO"),   //TODO: Generate ID
-                    patient    = Reference.to(patient),
-                    recordedOn = Some(diagnosisRd.molecularBoardDecisionDate),
-                    onsetDate  = Some(diagnosisRd.symptomOnsetDate),
-                    value      = coding,
-                    status     = None 
-                  )
-
-                // ... else add HPOTerm.Status entry to this terms status history
-                case (acc,RDFollowUp.PhenotypeChange(coding,change)) =>
-                  acc.map( 
-                    hpoTerm =>
-                      if (hpoTerm.value.code == coding.code){
-                        val newStatus = HPOTerm.Status(
-                          date = fu.followUpDate,
-                          status = Coding(
-                            change match { 
-                              case Improved         => HPOTerm.Status.Unchanged
-                              case Degraded         => HPOTerm.Status.Degraded
-                              case NoLongerObserved => HPOTerm.Status.Abated
-                              case Unchanged        => HPOTerm.Status.Unchanged
-                            }
-                          )
-                        )
-
-                        hpoTerm.copy(
-                          status = hpoTerm.status.map(_ :+ newStatus).orElse(Some(History(newStatus))) 
-                        )
-
-                      } else hpoTerm
-                  )
-                }
-
-            case _ => hpoTerms
-          }
+      @annotation.unused
+      val hpoTermsWithStatus = diagnosisRd.phenotypes.zipWithIndex.map {
+        case (hpoCoding,idx) => HPOTerm(
+          id         = newId[HPOTerm](idx+1),
+          patient    = Reference.to(patient),
+          recordedOn = Some(diagnosisRd.molecularBoardDecisionDate), //TODO: How to infer recording date?
+          onsetDate  = Some(diagnosisRd.symptomOnsetDate),
+          value      = hpoCoding,
+          status     = None 
         )
+      }
+      .pipe(
+        rawHpoTerms => followUp match { 
+          case Some(RDFollowUps(followUpRds)) => 
+            followUpRds.foldLeft(rawHpoTerms)(
+              (hpoTerms,fu) => fu.phenotypes match { 
+                case Some(changes) if changes.nonEmpty =>
+                  changes.foldLeft(hpoTerms){
+        
+                    // Append a "NewlyAdded" HPO-Term accordingly...
+                    case (acc,RDFollowUp.PhenotypeChange(coding,NewlyAdded)) =>
+                      acc :+ HPOTerm(
+                        id         = newId[HPOTerm](acc.size+1),
+                        patient    = Reference.to(patient),
+                        recordedOn = Some(fu.followUpDate),
+                        onsetDate  = Some(diagnosisRd.symptomOnsetDate),
+                        value      = coding,
+                        status     = None 
+                      )
+        
+                    // ... else add HPOTerm.Status entry to the HPOTerm's status history
+                    case (acc,RDFollowUp.PhenotypeChange(coding,change)) =>
+                      acc.map( 
+                        hpoTerm => if (hpoTerm.value.code == coding.code){
+                          val newStatus = HPOTerm.Status(
+                            date = fu.followUpDate,
+                            status = Coding(change.mapTo[HPOTerm.Status.Value])
+                          )
+        
+                          hpoTerm.copy(
+                            status = hpoTerm.status.map(_ :+ newStatus).orElse(Some(History(newStatus))) 
+                          )
+        
+                        } else hpoTerm
+                      )
+                    }
+        
+                case _ => hpoTerms
+              }
+            )
+        
+          case None => rawHpoTerms 
+        }
+      )
 
-      case None => rawHpoTerms 
-    }
+
+      @annotation.unused
+      val gmfcsStatus =
+        diagnosisRd.diagnosisGmfcs.zip(Some(diagnosisRd.molecularBoardDecisionDate))
+          .map(_ :: followUp.map(_.followUpRds.toList.flatMap(fu => fu.gmfcs.map(_ -> fu.followUpDate))).getOrElse(Nil))
+          .map(
+            _.zipWithIndex.map { 
+              case ((code,date),idx) => GMFCSStatus(
+                id            = newId[GMFCSStatus](idx),
+                patient       = Reference.to(patient),
+                effectiveDate = date,
+                value         = Coding[GMFCS.Value](code.value)
+              )
+            }
+          )
+
+
+      @annotation.unused
+      val followUps = followUp.map(
+        _.followUpRds.toList.map(
+          fu => model.FollowUp(
+            date            = fu.followUpDate,
+            patient         = Reference.to(patient),
+            lastContactDate = None, // WARN: not inferable
+            patientStatus   = None  // WARN: not inferable
+          )
+        )
+      )
 
     ???
   }
