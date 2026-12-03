@@ -86,6 +86,9 @@ trait RDEnumMappings extends EnumMappings
       NumberOfStays.Unknown         -> RDCase.PriorRD.Hospitalizations.Unknown
     )
 
+  implicit val numberOfStays: Map[RDCase.PriorRD.Hospitalizations.Value,NumberOfStays.Value] =
+    inverse(hospitalizations)
+
   implicit val hospitalizationDays: Map[NumberOfDays.Value,RDCase.PriorRD.HospitalizationDays.Value] =
     Map(
       NumberOfDays.Zero          -> RDCase.PriorRD.HospitalizationDays.Zero,
@@ -95,6 +98,9 @@ trait RDEnumMappings extends EnumMappings
       NumberOfDays.OverFifty     -> RDCase.PriorRD.HospitalizationDays.MoreThanFifty,
       NumberOfDays.Unknown       -> RDCase.PriorRD.HospitalizationDays.Unknown
     )
+
+  implicit val numberOfDays: Map[RDCase.PriorRD.HospitalizationDays.Value,NumberOfDays.Value] =
+    inverse(hospitalizationDays)
 
   implicit val hpoTermStatus: Map[HPOTerm.Status.Value,RDFollowUp.PhenotypeChange.Value] =
     Map(

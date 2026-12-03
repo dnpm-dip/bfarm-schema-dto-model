@@ -4,6 +4,7 @@ package de.dnpm.bfarm.model.rd
 import scala.reflect.ClassTag 
 import scala.util.chaining._
 import cats.data.NonEmptyList
+import cats.Semigroup
 import de.dnpm.dip.util.mapping.syntax._
 import de.dnpm.dip.service.mvh
 import de.dnpm.dip.coding.Coding
@@ -29,8 +30,55 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
     Id(s"${tag.runtimeClass.getSimpleName}_$idx")
 
 
+  implicit val hospitalizationsMapping: NonEmptyList[RDCase.PriorRD] => Hospitalization = {
+
+    import Hospitalization.{NumberOfStays,NumberOfDays}
+
+    implicit val numStays: Semigroup[NumberOfStays.Value] = {
+      import NumberOfStays._
+      Semigroup.instance { 
+        case (Zero | Unknown,any)   => any
+        case (any,Zero | Unknown)   => any
+        case (UpToFive,UpToFive)    => UpToTen
+        case (UpToFive,UpToTen)     => UpToFifteen
+        case (UpToFive,UpToFifteen) => OverFifteen 
+        case (UpToFive,OverFifteen) => OverFifteen 
+        case (UpToTen,UpToFive)     => UpToFifteen 
+        case (UpToTen,UpToTen)      => OverFifteen 
+        case (UpToTen,_)            => OverFifteen 
+        case (UpToFifteen,_)        => OverFifteen 
+        case (_,OverFifteen)        => OverFifteen
+        case (OverFifteen,_)        => OverFifteen
+      }
+    }
+
+    implicit val numDays: Semigroup[NumberOfDays.Value] = {
+      import NumberOfDays._
+      Semigroup.instance { 
+        case (Zero | Unknown,any)      => any
+        case (any,Zero | Unknown)      => any
+        case (UpToFive,UpToFive)       => UpToFifteen
+        case (UpToFive,UpToFifteen)    => UpToFifty
+        case (UpToFive,UpToFifty)      => OverFifty
+        case (UpToFive,OverFifty)      => OverFifty
+        case (UpToFifteen,UpToFive)    => UpToFifty
+        case (UpToFifteen,UpToFifteen) => UpToFifty
+        case (UpToFifteen,UpToFifty)   => OverFifty
+        case (_,OverFifty)             => OverFifty
+        case (OverFifty,_)             => OverFifty
+      }
+    }
+
+ 
+    priorRds => Hospitalization(
+      numberOfStays = Coding(priorRds.map(_.hospitalizationPeriods.mapTo[NumberOfStays.Value]).reduce),
+      numberOfDays  = Coding(priorRds.map(_.hospitalizationDuration.mapTo[NumberOfDays.Value]).reduce)
+    )
+
+  }
+
   override implicit val submissionMapping: RDSubmission => mvh.Submission[RDPatientRecord] = {
-    case RDSubmission(metaData,RDCase(diagnosisRd,_),_,_,followUp) =>
+    case RDSubmission(metaData,RDCase(diagnosisRd,priorRds),_,_,followUp) =>
 
       @annotation.unused
       val metadata = metaData.mapTo[mvh.Submission.Metadata]
@@ -56,7 +104,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       @annotation.unused
       val diagnoses = NonEmptyList.one(
         RDDiagnosis(
-          id                 = Id[RDDiagnosis](s"${patient.id}_Diag_1"),   //TODO: Generate ID
+          id                 = newId[RDDiagnosis](1),
           patient            = Reference.to(patient),
           recordedOn         = diagnosisRd.molecularBoardDecisionDate,  //TODO: How to infer recording date?
           onsetDate          = Some(diagnosisRd.symptomOnsetDate),
@@ -147,11 +195,14 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
           fu => model.FollowUp(
             date            = fu.followUpDate,
             patient         = Reference.to(patient),
-            lastContactDate = None, // WARN: not inferable
-            patientStatus   = None  // WARN: not inferable
+            lastContactDate = None, // WARNING: not inferable
+            patientStatus   = None  // WARNING: not inferable
           )
         )
       )
+
+      @annotation.unused
+      val hospitalization = priorRds.flatMap(NonEmptyList.fromList).map(_.mapTo[Hospitalization])
 
     ???
   }
