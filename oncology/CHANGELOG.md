@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.8](https://github.com/dnpm-dip/bfarm-schema-dto-model/compare/dnpm-bfarm-model-oncology-v1.0.7...dnpm-bfarm-model-oncology-v1.0.8) (2026-12-04)
+
+
+### Bug Fixes
+
+* Removed obsolete value RECIST.MR (mixed response) from mapping ([#24](https://github.com/dnpm-dip/bfarm-schema-dto-model/issues/24)) ([35d0482](https://github.com/dnpm-dip/bfarm-schema-dto-model/commit/35d0482c4c847002f5ad449bd514a860cd1b2c12))
+
 ## [1.0.7](https://github.com/dnpm-dip/bfarm-schema-dto-model/compare/dnpm-bfarm-model-oncology-v1.0.6...dnpm-bfarm-model-oncology-v1.0.7) (2026-10-29)
 
 
