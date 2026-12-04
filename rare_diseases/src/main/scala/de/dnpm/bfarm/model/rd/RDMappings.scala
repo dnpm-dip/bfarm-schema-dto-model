@@ -292,7 +292,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
     
     
     implicit val therapyRecommendation: RDTherapyRecommendation => RDPlan.TherapyRecommendation = {
-   
+/*   
       import RDPlan.TherapyRecommendation.Strategy._
 
       implicit val recommendationStrategy: RDTherapy.Type.Value => RDPlan.TherapyRecommendation.Strategy.Value =
@@ -307,7 +307,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
           RDTherapy.Type.Nutrition            -> Nutrition,
           RDTherapy.Type.Other                -> Other
         )
-    
+*/    
       rec => RDPlan.TherapyRecommendation(
         rec.id,
         rec.category.code,

@@ -113,4 +113,23 @@ trait RDEnumMappings extends EnumMappings
   implicit val phenotypechange: Map[RDFollowUp.PhenotypeChange.Value,HPOTerm.Status.Value] =
     inverse(hpoTermStatus)
 
+
+  implicit val recommendationStrategy: Map[RDTherapy.Type.Value,RDPlan.TherapyRecommendation.Strategy.Value] = {
+    import RDPlan.TherapyRecommendation.Strategy._
+    Map(
+      RDTherapy.Type.SystemicMedication   -> SystemicMedication,
+      RDTherapy.Type.TargetedMedication   -> TargetedMedication,
+      RDTherapy.Type.PreventionMedication -> PreventionMedication,
+      RDTherapy.Type.Genetic              -> Genetic,
+      RDTherapy.Type.Prophylactic         -> Prophylactic,
+      RDTherapy.Type.EarlyDetection       -> EarlyDetection,
+      RDTherapy.Type.Combination          -> Combination,
+      RDTherapy.Type.Nutrition            -> Nutrition,
+      RDTherapy.Type.Other                -> Other
+    )
+  }
+
+  implicit val therapyStrategyType: Map[RDPlan.TherapyRecommendation.Strategy.Value,RDTherapy.Type.Value] = 
+    inverse(recommendationStrategy)
+  
 }

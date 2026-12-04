@@ -1,6 +1,7 @@
 package de.dnpm.bfarm.model.rd
 
 
+import java.net.URI
 import scala.reflect.ClassTag 
 import scala.util.chaining._
 import cats.data.NonEmptyList
@@ -10,12 +11,17 @@ import de.dnpm.dip.service.mvh
 import de.dnpm.dip.coding.Coding
 import de.dnpm.dip.model
 import de.dnpm.dip.model.{
+  CarePlan,
+  ExternalReference,
+  GeneAlterationReference,
   History,
   Id,
   Patient,
   Period,
-  Reference
+  Reference,
+  Study
 }
+import Study.Registries._
 import de.dnpm.dip.rd.model._
 import de.dnpm.bfarm.model.base.{
   InverseBaseMappings
@@ -29,6 +35,9 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
   protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
     Id(s"${tag.runtimeClass.getSimpleName}_$idx")
 
+  protected implicit def idToOtherId[T,U](id: Id[T]): Id[U] =
+    id.asInstanceOf[Id[U]]
+
 
   implicit val hospitalizationsMapping: NonEmptyList[RDCase.PriorRD] => Hospitalization = {
 
@@ -37,18 +46,16 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
     implicit val numStays: Semigroup[NumberOfStays.Value] = {
       import NumberOfStays._
       Semigroup.instance { 
-        case (Zero | Unknown,any)   => any
-        case (any,Zero | Unknown)   => any
-        case (UpToFive,UpToFive)    => UpToTen
-        case (UpToFive,UpToTen)     => UpToFifteen
-        case (UpToFive,UpToFifteen) => OverFifteen 
-        case (UpToFive,OverFifteen) => OverFifteen 
-        case (UpToTen,UpToFive)     => UpToFifteen 
-        case (UpToTen,UpToTen)      => OverFifteen 
-        case (UpToTen,_)            => OverFifteen 
-        case (UpToFifteen,_)        => OverFifteen 
-        case (_,OverFifteen)        => OverFifteen
-        case (OverFifteen,_)        => OverFifteen
+        case (Zero | Unknown,any)          => any
+        case (any,Zero | Unknown)          => any
+        case (UpToFive,UpToFive)           => UpToTen
+        case (UpToFive,UpToTen)            => UpToFifteen
+        case (UpToFive,UpToFifteen)        => OverFifteen 
+        case (UpToTen,UpToFive)            => UpToFifteen 
+        case (UpToTen,UpToTen)             => OverFifteen 
+        case (UpToTen,_)                   => OverFifteen 
+        case (_,UpToFifteen | OverFifteen) => OverFifteen
+        case (UpToFifteen | OverFifteen,_) => OverFifteen
       }
     }
 
@@ -60,12 +67,11 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         case (UpToFive,UpToFive)       => UpToFifteen
         case (UpToFive,UpToFifteen)    => UpToFifty
         case (UpToFive,UpToFifty)      => OverFifty
-        case (UpToFive,OverFifty)      => OverFifty
         case (UpToFifteen,UpToFive)    => UpToFifty
         case (UpToFifteen,UpToFifteen) => UpToFifty
         case (UpToFifteen,UpToFifty)   => OverFifty
-        case (_,OverFifty)             => OverFifty
-        case (OverFifty,_)             => OverFifty
+        case (_,UpToFifty | OverFifty) => OverFifty
+        case (UpToFifty | OverFifty,_) => OverFifty
       }
     }
 
@@ -77,8 +83,19 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
 
   }
 
+  protected val studyRegisters: String => URI =
+    Map(
+      "NCT"           -> Coding.System[NCT].uri,
+      "DRKS"          -> Coding.System[DRKS].uri,
+      "Eudra-CT/CTIS" -> Coding.System[EudraCT].uri
+    )
+    .orElse { 
+      case _ => Coding.System[Unspecified].uri
+    }
+
+
   override implicit val submissionMapping: RDSubmission => mvh.Submission[RDPatientRecord] = {
-    case RDSubmission(metaData,RDCase(diagnosisRd,priorRds),_,_,followUp) =>
+    case RDSubmission(metaData,RDCase(diagnosisRd,priorRds),_,plan,followUp) =>
 
       @annotation.unused
       val metadata = metaData.mapTo[mvh.Submission.Metadata]
@@ -203,6 +220,91 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
 
       @annotation.unused
       val hospitalization = priorRds.flatMap(NonEmptyList.fromList).map(_.mapTo[Hospitalization])
+
+/*
+final case class RDCarePlan
+(
+  id: Id[RDCarePlan],
+  patient: Reference[Patient],
+  issuedOn: LocalDate,
+  boardType: Option[Coding[CarePlan.BoardType.Value]],
+  noSequencingPerformedReason: Option[Coding[CarePlan.NoSequencingPerformedReason.Value]],
+  geneticCounselingRecommended: Option[Boolean],
+  reevaluationRecommended: Option[Boolean],
+  therapyRecommendations: Option[List[RDTherapyRecommendation]],
+  studyEnrollmentRecommendations: Option[List[RDStudyEnrollmentRecommendation]],
+  clinicalManagementRecommendation: Option[ClinicalManagementRecommendation],
+  notes: Option[List[String]]
+)
+*/
+
+      @annotation.unused
+      val indicationBoardPlan = RDCarePlan(
+        id                               = newId[RDCarePlan](1),
+        patient                          = Reference.to(patient),
+        issuedOn                         = metaData.molecularBoardDecisionDate,
+        boardType                        = Some(Coding(CarePlan.BoardType.IndicationBoard)),
+        noSequencingPerformedReason      = metaData.rejectionJustification.map(_.mapTo[CarePlan.NoSequencingPerformedReason.Value]).map(Coding(_)),
+        geneticCounselingRecommended     = None,
+        reevaluationRecommended          = None,
+        therapyRecommendations           = None,
+        studyEnrollmentRecommendations   = None,
+        clinicalManagementRecommendation = None,
+        notes                            = None
+      )
+
+
+      @annotation.unused
+      val therapyBoardPlan = plan.map {
+        case RDPlan(carePlan,recommendedStudies,recommendedTherapies) =>
+
+        RDCarePlan(
+          id                           = newId[RDCarePlan](2),
+          patient                      = Reference.to(patient),
+          issuedOn                     = carePlan.molecularBoardDecisionDate,
+          boardType                    = Some(Coding(CarePlan.BoardType.TherapyBoard)),
+          noSequencingPerformedReason  = None,
+          geneticCounselingRecommended = Some(carePlan.counsellingRecommended),
+          reevaluationRecommended      = Some(carePlan.reEvaluationRecommended),
+          therapyRecommendations       = recommendedTherapies.map(
+            _.map(
+              recommendation => RDTherapyRecommendation(
+                id                 = recommendation.identifier,
+                patient            = Reference.to(patient),
+                issuedOn           = carePlan.molecularBoardDecisionDate,
+                category           = Coding[RDTherapy.Category.Value](recommendation.`type`.value),
+                `type`             = Coding(recommendation.strategy.mapTo[RDTherapy.Type.Value]),
+                medication         = None,
+                supportingVariants = recommendation.variants.map(_.map(id => GeneAlterationReference(variant = Reference(id),gene = None)))
+              )
+            )
+          ),
+          studyEnrollmentRecommendations = recommendedStudies.map(
+            _.map(
+              recommendation => RDStudyEnrollmentRecommendation(
+                id                 = recommendation.identifier,
+                patient            = Reference.to(patient),
+                issuedOn           = carePlan.molecularBoardDecisionDate,
+                supportingVariants = recommendation.variants.map(_.map(id => GeneAlterationReference(variant = Reference(id),gene = None))),
+                study              = NonEmptyList.one(
+                  ExternalReference[Study,Study.Registries](
+                    id     = recommendation.id,
+                    system  = studyRegisters(recommendation.register),
+                    display = Some(recommendation.name)
+                  )
+                )
+              )
+            )
+          ),
+          clinicalManagementRecommendation = None,
+          notes                            = None
+        )
+
+      }
+
+      @annotation.unused
+      val carePlans = List(indicationBoardPlan) ++ therapyBoardPlan
+
 
     ???
   }
