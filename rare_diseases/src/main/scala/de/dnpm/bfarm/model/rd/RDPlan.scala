@@ -56,13 +56,13 @@ object RDPlan
 
     object ClinicalManagementDescription extends Enumeration
     {
-      val DiseaseSpecificAmbulatoryCare = Value("diseaseSpecificAmbulatoryCare")
-      val UniversityAmbulatoryCare      = Value("universityAmbulatoryCare")
-      val LocalCrd                      = Value("localCrd")
-      val OtherCrd                      = Value("otherCrd")
-      val OtherAmbulatoryCare           = Value("otherAmbulatoryCare")
       val GP                            = Value("gp")
       val Specialist                    = Value("specialist")
+      val UniversityAmbulatoryCare      = Value("universityAmbulatoryCare")
+      val DiseaseSpecificAmbulatoryCare = Value("diseaseSpecificAmbulatoryCare")
+      val OtherAmbulatoryCare           = Value("otherAmbulatoryCare")
+      val LocalCrd                      = Value("localCrd")
+      val OtherCrd                      = Value("otherCrd")
 
       implicit val format: Format[Value] =
         Json.formatEnum(this)

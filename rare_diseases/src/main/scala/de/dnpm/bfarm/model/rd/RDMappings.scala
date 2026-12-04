@@ -1,7 +1,6 @@
 package de.dnpm.bfarm.model.rd
 
 
-import java.net.URI
 import java.time.YearMonth
 import java.time.Month.JANUARY
 import cats.data.NonEmptyList
@@ -18,7 +17,6 @@ import de.dnpm.dip.model.{
   BaseVariant,
   CarePlan,
   Chromosome,
-//  NGSReport
 }
 import de.dnpm.dip.rd.model._
 import RDCase.{
@@ -251,35 +249,12 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
 
   protected implicit val carePlan: RDCarePlan => RDPlan = {
 
-    import de.dnpm.dip.model.Study.Registries._
-
-    implicit val clinicalManagementType: ClinicalManagementRecommendation.Type.Value => RDPlan.CarePlan.ClinicalManagementDescription.Value =
-      Map(
-        ClinicalManagementRecommendation.Type.DiseaseSpecificAmbulatoryCare -> RDPlan.CarePlan.ClinicalManagementDescription.DiseaseSpecificAmbulatoryCare,
-        ClinicalManagementRecommendation.Type.UniversityAmbulatoryCare      -> RDPlan.CarePlan.ClinicalManagementDescription.UniversityAmbulatoryCare,
-        ClinicalManagementRecommendation.Type.OtherAmbulatoryCare           -> RDPlan.CarePlan.ClinicalManagementDescription.OtherAmbulatoryCare,
-        ClinicalManagementRecommendation.Type.LocalCRD                      -> RDPlan.CarePlan.ClinicalManagementDescription.LocalCrd, 
-        ClinicalManagementRecommendation.Type.OtherCRD                      -> RDPlan.CarePlan.ClinicalManagementDescription.OtherCrd, 
-        ClinicalManagementRecommendation.Type.GP                            -> RDPlan.CarePlan.ClinicalManagementDescription.GP,
-        ClinicalManagementRecommendation.Type.Specialist                    -> RDPlan.CarePlan.ClinicalManagementDescription.Specialist
-      )
-
-    val studyRegisters: URI => String =
-       Map(
-         Coding.System[NCT].uri     -> "NCT",
-         Coding.System[DRKS].uri    -> "DRKS",
-         Coding.System[EudraCT].uri -> "Eudra-CT/CTIS",
-       )
-       .orElse {
-         case _ => "other"
-       }
+    import de.dnpm.dip.model.Study.Registries.NCT
 
     implicit val studyRecommendation: RDStudyEnrollmentRecommendation => RDPlan.StudyRecommendation = {
       rec => 
     
-        val study =
-          rec.study.find(_.system == Coding.System[NCT].uri)
-            .getOrElse(rec.study.head)
+        val study = rec.study.find(_.system == Coding.System[NCT].uri).getOrElse(rec.study.head)
     
         RDPlan.StudyRecommendation(
           rec.id,
@@ -292,22 +267,6 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
     
     
     implicit val therapyRecommendation: RDTherapyRecommendation => RDPlan.TherapyRecommendation = {
-/*   
-      import RDPlan.TherapyRecommendation.Strategy._
-
-      implicit val recommendationStrategy: RDTherapy.Type.Value => RDPlan.TherapyRecommendation.Strategy.Value =
-        Map(
-          RDTherapy.Type.SystemicMedication   -> SystemicMedication,
-          RDTherapy.Type.TargetedMedication   -> TargetedMedication, 
-          RDTherapy.Type.PreventionMedication -> PreventionMedication,
-          RDTherapy.Type.Genetic              -> Genetic,
-          RDTherapy.Type.Prophylactic         -> Prophylactic,
-          RDTherapy.Type.EarlyDetection       -> EarlyDetection,
-          RDTherapy.Type.Combination          -> Combination,
-          RDTherapy.Type.Nutrition            -> Nutrition,
-          RDTherapy.Type.Other                -> Other
-        )
-*/    
       rec => RDPlan.TherapyRecommendation(
         rec.id,
         rec.category.code,

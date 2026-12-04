@@ -1,8 +1,6 @@
 package de.dnpm.bfarm.model.rd
 
 
-import java.net.URI
-import scala.reflect.ClassTag 
 import scala.util.chaining._
 import cats.data.NonEmptyList
 import cats.Semigroup
@@ -15,29 +13,18 @@ import de.dnpm.dip.model.{
   ExternalReference,
   GeneAlterationReference,
   History,
-  Id,
   Patient,
   Period,
   Reference,
   Study
 }
-import Study.Registries._
 import de.dnpm.dip.rd.model._
-import de.dnpm.bfarm.model.base.{
-  InverseBaseMappings
-}
+import de.dnpm.bfarm.model.base.InverseBaseMappings
 import RDFollowUp.PhenotypeChange._
 
 
 trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord] with RDEnumMappings
 {
-
-  protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
-    Id(s"${tag.runtimeClass.getSimpleName}_$idx")
-
-  protected implicit def idToOtherId[T,U](id: Id[T]): Id[U] =
-    id.asInstanceOf[Id[U]]
-
 
   implicit val hospitalizationsMapping: NonEmptyList[RDCase.PriorRD] => Hospitalization = {
 
@@ -82,16 +69,6 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
     )
 
   }
-
-  protected val studyRegisters: String => URI =
-    Map(
-      "NCT"           -> Coding.System[NCT].uri,
-      "DRKS"          -> Coding.System[DRKS].uri,
-      "Eudra-CT/CTIS" -> Coding.System[EudraCT].uri
-    )
-    .orElse { 
-      case _ => Coding.System[Unspecified].uri
-    }
 
 
   override implicit val submissionMapping: RDSubmission => mvh.Submission[RDPatientRecord] = {
@@ -221,23 +198,6 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       @annotation.unused
       val hospitalization = priorRds.flatMap(NonEmptyList.fromList).map(_.mapTo[Hospitalization])
 
-/*
-final case class RDCarePlan
-(
-  id: Id[RDCarePlan],
-  patient: Reference[Patient],
-  issuedOn: LocalDate,
-  boardType: Option[Coding[CarePlan.BoardType.Value]],
-  noSequencingPerformedReason: Option[Coding[CarePlan.NoSequencingPerformedReason.Value]],
-  geneticCounselingRecommended: Option[Boolean],
-  reevaluationRecommended: Option[Boolean],
-  therapyRecommendations: Option[List[RDTherapyRecommendation]],
-  studyEnrollmentRecommendations: Option[List[RDStudyEnrollmentRecommendation]],
-  clinicalManagementRecommendation: Option[ClinicalManagementRecommendation],
-  notes: Option[List[String]]
-)
-*/
-
       @annotation.unused
       val indicationBoardPlan = RDCarePlan(
         id                               = newId[RDCarePlan](1),
@@ -252,7 +212,6 @@ final case class RDCarePlan
         clinicalManagementRecommendation = None,
         notes                            = None
       )
-
 
       @annotation.unused
       val therapyBoardPlan = plan.map {
@@ -288,16 +247,26 @@ final case class RDCarePlan
                 supportingVariants = recommendation.variants.map(_.map(id => GeneAlterationReference(variant = Reference(id),gene = None))),
                 study              = NonEmptyList.one(
                   ExternalReference[Study,Study.Registries](
-                    id     = recommendation.id,
-                    system  = studyRegisters(recommendation.register),
+                    id      = recommendation.id,
+                    system  = studyRegistryURIs(recommendation.register),
                     display = Some(recommendation.name)
                   )
                 )
               )
             )
           ),
-          clinicalManagementRecommendation = None,
-          notes                            = None
+          clinicalManagementRecommendation = carePlan.clinicalManagementDescriptions.flatMap(
+            _.maxOption.map(
+              value => ClinicalManagementRecommendation( 
+                id       = newId[ClinicalManagementRecommendation](1),
+                patient  = Reference.to(patient),
+                issuedOn = carePlan.molecularBoardDecisionDate,
+                `type`   = Coding(value.mapTo[ClinicalManagementRecommendation.Type.Value]),
+                notes    = None
+              )
+            )
+          ),
+          notes = None
         )
 
       }

@@ -1,20 +1,22 @@
 package de.dnpm.bfarm.model.base
 
 
+import java.net.URI
 import java.time.YearMonth
+import de.dnpm.dip.coding.Coding
 import de.dnpm.dip.model.{
   ExternalId,
   Id,
   PatientRecord,
   Site
 }
+import de.dnpm.dip.model.Study.Registries._
 import de.dnpm.dip.service.mvh
 import de.dnpm.dip.service.mvh.{
   Submission,
   UseCase
 }
 import de.dnpm.dip.util.mapping.syntax._
-
 
 trait Mappings[
   RecordType <: PatientRecord,
@@ -30,15 +32,21 @@ extends EnumMappings
   val useCase: UseCase.Value
 
 
-  protected implicit def stringToId[T](id: String): Id[T] =
-    Id(id)
+  protected implicit def stringToId[T](id: String): Id[T] = Id(id)
 
-  protected implicit def extIdToId[T,U](id: ExternalId[T,U]): Id[T] =
-    id.value
+  protected implicit def extIdToId[T,U](id: ExternalId[T,U]): Id[T] = id.value
 
-  protected implicit def idToOther[T,U](id: Id[T]): Id[U] =
-    id.asInstanceOf[Id[U]]
+  protected implicit def idToOther[T,U](id: Id[T]): Id[U] = id.asInstanceOf[Id[U]]
 
+  protected val studyRegisters: URI => String =
+    Map(
+      Coding.System[NCT].uri     -> "NCT",
+      Coding.System[DRKS].uri    -> "DRKS",
+      Coding.System[EudraCT].uri -> "Eudra-CT/CTIS",
+    )
+    .orElse {
+      case _ => "other"
+    }
 
   protected def performedSequencingType(record: RecordType): LibraryType.Value =
     record.mvhSequencingReports

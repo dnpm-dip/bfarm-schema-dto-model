@@ -404,18 +404,8 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
  
     implicit val studyRecommendation: MTBStudyEnrollmentRecommendation => StudyRecommendation = {
  
-      import de.dnpm.dip.model.Study.Registries._
- 
-      val studyRegisters: URI => String =
-        Map(
-          Coding.System[NCT].uri     -> "NCT",
-          Coding.System[DRKS].uri    -> "DRKS",
-          Coding.System[EudraCT].uri -> "Eudra-CT/CTIS",
-        )
-        .orElse {
-          case _ => "other"
-        }
- 
+      import de.dnpm.dip.model.Study.Registries.NCT
+
       recommendation =>
  
         val studyRef = 

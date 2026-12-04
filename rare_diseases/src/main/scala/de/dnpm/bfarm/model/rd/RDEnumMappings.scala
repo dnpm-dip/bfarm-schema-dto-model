@@ -131,5 +131,20 @@ trait RDEnumMappings extends EnumMappings
 
   implicit val therapyStrategyType: Map[RDPlan.TherapyRecommendation.Strategy.Value,RDTherapy.Type.Value] = 
     inverse(recommendationStrategy)
-  
+
+ 
+  implicit val clinicalManagementDescription: Map[ClinicalManagementRecommendation.Type.Value,RDPlan.CarePlan.ClinicalManagementDescription.Value] =
+    Map(
+      ClinicalManagementRecommendation.Type.DiseaseSpecificAmbulatoryCare -> RDPlan.CarePlan.ClinicalManagementDescription.DiseaseSpecificAmbulatoryCare,
+      ClinicalManagementRecommendation.Type.UniversityAmbulatoryCare      -> RDPlan.CarePlan.ClinicalManagementDescription.UniversityAmbulatoryCare,
+      ClinicalManagementRecommendation.Type.OtherAmbulatoryCare           -> RDPlan.CarePlan.ClinicalManagementDescription.OtherAmbulatoryCare,
+      ClinicalManagementRecommendation.Type.LocalCRD                      -> RDPlan.CarePlan.ClinicalManagementDescription.LocalCrd,
+      ClinicalManagementRecommendation.Type.OtherCRD                      -> RDPlan.CarePlan.ClinicalManagementDescription.OtherCrd,
+      ClinicalManagementRecommendation.Type.GP                            -> RDPlan.CarePlan.ClinicalManagementDescription.GP,
+      ClinicalManagementRecommendation.Type.Specialist                    -> RDPlan.CarePlan.ClinicalManagementDescription.Specialist
+    )
+
+  implicit val clinicalManagementType: Map[RDPlan.CarePlan.ClinicalManagementDescription.Value,ClinicalManagementRecommendation.Type.Value] =
+    inverse(clinicalManagementDescription)
+ 
 }

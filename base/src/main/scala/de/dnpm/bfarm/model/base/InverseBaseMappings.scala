@@ -1,23 +1,47 @@
 package de.dnpm.bfarm.model.base
 
 
+import java.net.URI
+import scala.reflect.ClassTag
 import cats.data.Ior
 import cats.syntax.either._
 import de.dnpm.dip.coding.Coding
 import de.dnpm.dip.model.{
   Address,
   HealthInsurance,
+  Id,
   Patient,
   PatientRecord,
   Site
 }
+import de.dnpm.dip.model.Study.Registries._
 import de.dnpm.dip.service.mvh
 
 
-trait InverseBaseMappings[UseCaseSubmission <: de.dnpm.bfarm.model.base.Submission[_,_,_,_],RecordType <: PatientRecord]
+trait InverseBaseMappings[
+  UseCaseSubmission <: de.dnpm.bfarm.model.base.Submission[_,_,_,_],
+  RecordType <: PatientRecord
+]
 {
 
   val config: Config
+
+  protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
+    Id(s"${tag.runtimeClass.getSimpleName}_$idx")
+
+  protected implicit def idToOther[T,U](id: Id[T]): Id[U] =
+    id.asInstanceOf[Id[U]]
+
+  protected val studyRegistryURIs: String => URI =
+    Map(
+      "NCT"           -> Coding.System[NCT].uri,
+      "DRKS"          -> Coding.System[DRKS].uri,
+      "Eudra-CT/CTIS" -> Coding.System[EudraCT].uri
+    )
+    .orElse { 
+      case _ => Coding.System[Unspecified].uri
+    }
+
 
   implicit val metadataMapping: Metadata => mvh.Submission.Metadata = {
     metadata => 
