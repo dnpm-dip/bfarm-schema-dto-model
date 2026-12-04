@@ -514,7 +514,6 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
       Map(
         CR -> FollowUp.RECIST.CR,
         PR -> FollowUp.RECIST.PR,
-        MR -> FollowUp.RECIST.PR,  // ???
         SD -> FollowUp.RECIST.SD,
         PD -> FollowUp.RECIST.PD,
       )
