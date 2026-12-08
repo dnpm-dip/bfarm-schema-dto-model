@@ -5,16 +5,55 @@ import de.dnpm.bfarm.model.base.{
   DiagnosticType,
   EnumMappings
 }
-import de.dnpm.dip.model.NGSReport
+import de.dnpm.dip.coding.{
+  CodedEnum,
+  CodeSystem,
+  Coding
+}
+import de.dnpm.dip.model.{
+  BaseVariant,
+  NGSReport
+}
 import de.dnpm.dip.rd.model._
 import Hospitalization.{
   NumberOfStays,
   NumberOfDays
 }
+import RDMolecular.Variant.{
+  Localization,
+  Zygosity,
+  ModeOfInheritance,
+  SegregationAnalysis
+}
+
 
 
 trait RDEnumMappings extends EnumMappings
 {
+
+  implicit def widenEnumValueMappingToCoding[In <: Enumeration, Out <: Enumeration](
+    implicit
+    f: In#Value => Out#Value,
+    cs: CodeSystem[Out#Value]
+  ): In#Value => Coding[Out#Value] =
+    f.andThen(Coding(_))
+
+  implicit def narrowCodingEnumValueMapping[In <: CodedEnum, Out <: Enumeration](
+    implicit
+    f: In#Value => Out#Value,
+    companion: shapeless.Witness.Aux[In]
+  ): Coding[In#Value] => Out#Value =
+    f.compose(_.code.enumValue)
+
+  implicit def enumCodingMappingFromValueMapping[In <: CodedEnum, Out <: CodedEnum](
+    implicit 
+    f: In#Value => Out#Value,
+    companion: shapeless.Witness.Aux[In],
+    cs: CodeSystem[Out#Value]
+  ): Coding[In#Value] => Coding[Out#Value] =
+    f.compose[Coding[In#Value]](_.code.enumValue).andThen(Coding(_))
+
+
 
   implicit val diagnosisExtent: Map[RDDiagnosis.FamilyControlLevel.Value,RDCase.Diagnosis.Extent.Value] =
     Map(
@@ -102,6 +141,7 @@ trait RDEnumMappings extends EnumMappings
   implicit val numberOfDays: Map[RDCase.PriorRD.HospitalizationDays.Value,NumberOfDays.Value] =
     inverse(hospitalizationDays)
 
+
   implicit val hpoTermStatus: Map[HPOTerm.Status.Value,RDFollowUp.PhenotypeChange.Value] =
     Map(
       HPOTerm.Status.Unchanged -> RDFollowUp.PhenotypeChange.Unchanged,
@@ -110,8 +150,62 @@ trait RDEnumMappings extends EnumMappings
       HPOTerm.Status.Abated    -> RDFollowUp.PhenotypeChange.NoLongerObserved
     )
 
-  implicit val phenotypechange: Map[RDFollowUp.PhenotypeChange.Value,HPOTerm.Status.Value] =
+  implicit val phenotypeChange: Map[RDFollowUp.PhenotypeChange.Value,HPOTerm.Status.Value] =
     inverse(hpoTermStatus)
+
+
+  implicit val localization: Map[BaseVariant.Localization.Value,Localization.Value] =
+    Map(
+      BaseVariant.Localization.CodingRegion     -> Localization.CodingRegion,
+      BaseVariant.Localization.SplicingRegion   -> Localization.SplicingRegion,
+      BaseVariant.Localization.RegulatoryRegion -> Localization.RegulatoryRegion,
+      BaseVariant.Localization.Intronic         -> Localization.Intronic,
+      BaseVariant.Localization.Intergenic       -> Localization.Intergenic
+    )
+
+
+  implicit val inverseLocalization: Map[Localization.Value,BaseVariant.Localization.Value] =
+    inverse(localization) 
+
+  implicit val zygosity: Map[Variant.Zygosity.Value,Zygosity.Value] =
+    Map(
+      Variant.Zygosity.Heterozygous  -> Zygosity.Heterozygous,
+      Variant.Zygosity.Homozygous    -> Zygosity.Homozygous,
+      Variant.Zygosity.CompHet       -> Zygosity.CompHet,
+      Variant.Zygosity.Hemi          -> Zygosity.Hemi,
+      Variant.Zygosity.Homoplasmic   -> Zygosity.Homoplasmic,
+      Variant.Zygosity.Heteroplasmic -> Zygosity.Heteroplasmic
+    )
+
+  implicit val inverseZygosity: Map[Zygosity.Value,Variant.Zygosity.Value] =
+    inverse(zygosity)
+
+
+  implicit val segregationAnalysis: Map[Variant.SegregationAnalysis.Value,SegregationAnalysis.Value] =
+    Map(
+      Variant.SegregationAnalysis.NotPerformed    -> SegregationAnalysis.NotPerformed,
+      Variant.SegregationAnalysis.DeNovo          -> SegregationAnalysis.DeNovo,
+      Variant.SegregationAnalysis.FromFather      -> SegregationAnalysis.FromFather,
+      Variant.SegregationAnalysis.FromMother      -> SegregationAnalysis.FromMother,
+      Variant.SegregationAnalysis.FromBothParents -> SegregationAnalysis.FromMotherAndFather
+    )
+
+  implicit val inverseSegregationAnalysis: Map[SegregationAnalysis.Value,Variant.SegregationAnalysis.Value] =
+    inverse(segregationAnalysis) 
+
+  implicit val modeOfInheritance: Map[Variant.ModeOfInheritance.Value,ModeOfInheritance.Value] =
+    Map(
+      Variant.ModeOfInheritance.Dominant      -> ModeOfInheritance.Dominant,
+      Variant.ModeOfInheritance.Recessive     -> ModeOfInheritance.Recessive,
+      Variant.ModeOfInheritance.Mitochondrial -> ModeOfInheritance.Mitochondrial,
+      Variant.ModeOfInheritance.Xlinked       -> ModeOfInheritance.Xlinked,
+      Variant.ModeOfInheritance.Unclear       -> ModeOfInheritance.Unclear
+    )
+
+  implicit val inverseModeOfInheritance: Map[ModeOfInheritance.Value,Variant.ModeOfInheritance.Value] =
+    inverse(modeOfInheritance)
+
+
 
 
   implicit val recommendationStrategy: Map[RDTherapy.Type.Value,RDPlan.TherapyRecommendation.Strategy.Value] = {

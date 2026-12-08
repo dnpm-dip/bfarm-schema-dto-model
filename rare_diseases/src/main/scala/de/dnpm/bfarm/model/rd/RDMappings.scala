@@ -14,7 +14,6 @@ import de.dnpm.dip.coding.Coding
 import de.dnpm.dip.util.mapping.syntax._
 import de.dnpm.dip.service.mvh
 import de.dnpm.dip.model.{
-  BaseVariant,
   CarePlan,
   Chromosome,
 }
@@ -108,53 +107,6 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
 
   protected implicit val rdMolecular: List[RDNGSReport] => RDMolecular = {
 
-    import RDMolecular.Variant.{
-      Localization,
-      Zygosity,
-      ModeOfInheritance,
-      SegregationAnalysis
-    }
-
-    implicit val localizationMapping: BaseVariant.Localization.Value => Coding[Localization.Value] =
-      Map(
-        BaseVariant.Localization.CodingRegion     -> Localization.CodingRegion,
-        BaseVariant.Localization.SplicingRegion   -> Localization.SplicingRegion,  
-        BaseVariant.Localization.RegulatoryRegion -> Localization.RegulatoryRegion,
-        BaseVariant.Localization.Intronic         -> Localization.Intronic,
-        BaseVariant.Localization.Intergenic       -> Localization.Intergenic     
-      )
-      .map {
-        case (k,v) => (k,Coding(v))
-      }
- 
-    implicit val zygosity: Variant.Zygosity.Value => Zygosity.Value =
-      Map(
-        Variant.Zygosity.Heterozygous  -> Zygosity.Heterozygous,
-        Variant.Zygosity.Homozygous    -> Zygosity.Homozygous, 
-        Variant.Zygosity.CompHet       -> Zygosity.CompHet,
-        Variant.Zygosity.Hemi          -> Zygosity.Hemi,
-        Variant.Zygosity.Homoplasmic   -> Zygosity.Homoplasmic,
-        Variant.Zygosity.Heteroplasmic -> Zygosity.Heteroplasmic
-      )
- 
-    implicit val segregationAnalysis: Variant.SegregationAnalysis.Value => SegregationAnalysis.Value =
-      Map(
-        Variant.SegregationAnalysis.NotPerformed    -> SegregationAnalysis.NotPerformed,
-        Variant.SegregationAnalysis.DeNovo          -> SegregationAnalysis.DeNovo,
-        Variant.SegregationAnalysis.FromFather      -> SegregationAnalysis.FromFather,
-        Variant.SegregationAnalysis.FromMother      -> SegregationAnalysis.FromMother,
-        Variant.SegregationAnalysis.FromBothParents -> SegregationAnalysis.FromMotherAndFather
-      )
- 
-    implicit val modeOfInheritance: Variant.ModeOfInheritance.Value => ModeOfInheritance.Value =
-      Map(
-        Variant.ModeOfInheritance.Dominant      -> ModeOfInheritance.Dominant, 
-        Variant.ModeOfInheritance.Recessive     -> ModeOfInheritance.Recessive,
-        Variant.ModeOfInheritance.Mitochondrial -> ModeOfInheritance.Mitochondrial,
-        Variant.ModeOfInheritance.Xlinked       -> ModeOfInheritance.Xlinked,
-        Variant.ModeOfInheritance.Unclear       -> ModeOfInheritance.Unclear
-      )
- 
     implicit val acmgCriterion: ACMG.Criterion => RDMolecular.ACMGCriterion =
       crit => RDMolecular.ACMGCriterion(
         crit.value.code.enumValue,
@@ -170,7 +122,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
         sv.endPosition,
         sv.ref,
         sv.alt,
-        sv.localization.map(_.map(_.code.enumValue.mapTo[Coding[Localization.Value]])),
+        sv.localization.map(_.map(_.code.enumValue.mapTo[Coding[RDMolecular.Variant.Localization.Value]])),
         sv.cDNAChange,
         sv.gDNAChange,
         sv.proteinChange,
@@ -188,7 +140,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
       sv => RDMolecular.StructuralVariant(
         sv.id,
         sv.genes,
-        sv.localization.map(_.map(_.code.enumValue.mapTo[Coding[Localization.Value]])),
+        sv.localization.map(_.map(_.code.enumValue.mapTo[Coding[RDMolecular.Variant.Localization.Value]])),
         sv.cDNAChange,
         sv.gDNAChange,
         sv.proteinChange,
@@ -211,7 +163,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
         cnv.startPosition,
         cnv.endPosition,
         cnv.`type`.code.enumValue.mapTo[CopyNumberVariant.Type.Value],  
-        cnv.localization.map(_.map(_.code.enumValue.mapTo[Coding[Localization.Value]])),
+        cnv.localization.map(_.map(_.code.enumValue.mapTo[Coding[RDMolecular.Variant.Localization.Value]])),
         cnv.cDNAChange,
         cnv.gDNAChange,
         cnv.proteinChange,
@@ -301,14 +253,6 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
       Confirmed,
       Partial
     }
-
-    implicit val hpoTermStatus: HPOTerm.Status.Value => RDFollowUp.PhenotypeChange.Value =
-      Map(
-        HPOTerm.Status.Unchanged -> RDFollowUp.PhenotypeChange.Unchanged,
-        HPOTerm.Status.Improved  -> RDFollowUp.PhenotypeChange.Improved,
-        HPOTerm.Status.Degraded  -> RDFollowUp.PhenotypeChange.Degraded,
-        HPOTerm.Status.Abated    -> RDFollowUp.PhenotypeChange.NoLongerObserved
-      )
 
     val verified: RDDiagnosis.VerificationStatus.Value => Boolean = Set(Confirmed,Partial) 
 

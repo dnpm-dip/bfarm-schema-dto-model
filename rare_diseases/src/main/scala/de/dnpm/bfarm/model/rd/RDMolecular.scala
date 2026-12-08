@@ -91,7 +91,6 @@ object RDMolecular
   object Variant
   {
 
-//    object Localization extends Enumeration
     object Localization extends CodedEnum("bfarm/mvh/variant/localization") with DefaultCodeSystem
     {
       val CodingRegion     = Value("codingRegion")

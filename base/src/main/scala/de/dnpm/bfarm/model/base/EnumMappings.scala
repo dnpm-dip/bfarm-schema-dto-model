@@ -8,6 +8,7 @@ import model.{
 }
 import de.dnpm.dip.service.mvh
 
+
 trait EnumMappingOps
 {
 
@@ -41,7 +42,7 @@ trait EnumMappings extends EnumMappingOps
 
 
 
-  val libraryType: PartialFunction[NGSReport.Type.Value,LibraryType.Value] =
+  val libraryType: Map[NGSReport.Type.Value,LibraryType.Value] =
     Map(
       NGSReport.Type.GenomeLongRead  -> LibraryType.WGSLr,
       NGSReport.Type.GenomeShortRead -> LibraryType.WGS,
@@ -49,18 +50,9 @@ trait EnumMappings extends EnumMappingOps
       NGSReport.Type.Panel           -> LibraryType.Panel
     )
 
-/*
-  implicit val sequencingType: NGSReport.Type.Value => LibraryType.Value =
-    Map(
-      NGSReport.Type.GenomeLongRead  -> LibraryType.WGSLr,
-      NGSReport.Type.GenomeShortRead -> LibraryType.WGS,
-      NGSReport.Type.Exome           -> LibraryType.WES, 
-      NGSReport.Type.Panel           -> LibraryType.Panel
-    )
-    .orElse {
-      case _ => LibraryType.None
-    }
-*/
+  val sequencingType: Map[LibraryType.Value,NGSReport.Type.Value] =
+    inverse(libraryType)
+
 
   implicit val rejectionJustification: Map[CarePlan.NoSequencingPerformedReason.Value,Metadata.RejectionJustification.Value] = {
     import CarePlan.NoSequencingPerformedReason._
