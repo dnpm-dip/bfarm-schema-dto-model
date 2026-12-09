@@ -82,6 +82,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       modifier = acmg.modifier.map(_.mapTo[Coding[ACMG.Criterion.Modifier.Value]])
     )
 
+//  private val pubMedID = "^[1-9]\\d*$".r
 
   implicit def smallVariantMapping(implicit patient: Patient): RDMolecular.SmallVariant => SmallVariant =
     variant => SmallVariant(
@@ -104,7 +105,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       modeOfInheritance   = variant.modeOfInheritance.map(_.mapTo[Coding[Variant.ModeOfInheritance.Value]]),
       significance        = variant.diagnosticSignificance.map(_.mapTo[Coding[Variant.Significance.Value]]),
       externalIds         = variant.externalId.map(id => List(ExternalId[Variant,ClinVar](id.value))),
-      publications        = None //TODO  : Option[Set[Reference[Publication]]]
+      publications        = variant.publications.map(_.map(Reference(_)))
     )
 
   implicit def structuralVariantMapping(implicit patient: Patient): RDMolecular.StructuralVariant => StructuralVariant =
@@ -124,7 +125,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       modeOfInheritance   = variant.modeOfInheritance.map(_.mapTo[Coding[Variant.ModeOfInheritance.Value]]),
       significance        = variant.diagnosticSignificance.map(_.mapTo[Coding[Variant.Significance.Value]]),
       externalIds         = variant.externalId.map(id => List(ExternalId[Variant,ClinVar](id.value))),
-      publications        = None //TODO  : Option[Set[Reference[Publication]]]
+      publications        = variant.publications.map(_.map(Reference(_)))
     )
 
   implicit def copyNumberVariantMapping(implicit patient: Patient): RDMolecular.CopyNumberVariant => CopyNumberVariant =
@@ -147,7 +148,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       modeOfInheritance   = variant.modeOfInheritance.map(_.mapTo[Coding[Variant.ModeOfInheritance.Value]]),
       significance        = variant.diagnosticSignificance.map(_.mapTo[Coding[Variant.Significance.Value]]),
       externalIds         = variant.externalId.map(id => List(ExternalId[Variant,ClinVar](id.value))),
-      publications        = None //TODO  : Option[Set[Reference[Publication]]]
+      publications        = variant.publications.map(_.map(Reference(_)))
     )
 
 
