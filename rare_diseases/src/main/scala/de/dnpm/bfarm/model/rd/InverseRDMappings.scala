@@ -82,9 +82,10 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       modifier = acmg.modifier.map(_.mapTo[Coding[ACMG.Criterion.Modifier.Value]])
     )
 
-//  private val pubMedID = "^[1-9]\\d*$".r
 
-  implicit def smallVariantMapping(implicit patient: Patient): RDMolecular.SmallVariant => SmallVariant =
+  implicit def smallVariantMapping(
+    implicit patient: Patient
+  ): RDMolecular.SmallVariant => SmallVariant =
     variant => SmallVariant(
       id                  = variant.identifier, 
       patient             = Reference.to(patient),
@@ -108,7 +109,9 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       publications        = variant.publications.map(_.map(Reference(_)))
     )
 
-  implicit def structuralVariantMapping(implicit patient: Patient): RDMolecular.StructuralVariant => StructuralVariant =
+  implicit def structuralVariantMapping(
+    implicit patient: Patient
+  ): RDMolecular.StructuralVariant => StructuralVariant =
     variant => StructuralVariant(
       id                  = variant.identifier, 
       patient             = Reference.to(patient),
@@ -128,7 +131,9 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       publications        = variant.publications.map(_.map(Reference(_)))
     )
 
-  implicit def copyNumberVariantMapping(implicit patient: Patient): RDMolecular.CopyNumberVariant => CopyNumberVariant =
+  implicit def copyNumberVariantMapping(
+    implicit patient: Patient
+  ): RDMolecular.CopyNumberVariant => CopyNumberVariant =
     variant => CopyNumberVariant(
       id                  = variant.identifier, 
       patient             = Reference.to(patient),
@@ -179,7 +184,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         RDDiagnosis(
           id                 = newId[RDDiagnosis](1),
           patient            = Reference.to(patient),
-          recordedOn         = diagnosisRd.molecularBoardDecisionDate,  //TODO: How to infer Diagnosis recording date?
+          recordedOn         = diagnosisRd.molecularBoardDecisionDate,  //WARNING: How to infer Diagnosis recording date?
           onsetDate          = Some(diagnosisRd.symptomOnsetDate),
           familyControlLevel = Some(Coding(diagnosisRd.diagnosticExtent.mapTo[RDDiagnosis.FamilyControlLevel.Value])),
           verificationStatus = Coding(
@@ -197,7 +202,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         case (hpoCoding,idx) => HPOTerm(
           id         = newId[HPOTerm](idx+1),
           patient    = Reference.to(patient),
-          recordedOn = Some(diagnosisRd.molecularBoardDecisionDate), //TODO: How to infer recording date?
+          recordedOn = Some(diagnosisRd.molecularBoardDecisionDate), //WARNING: How to infer recording date?
           onsetDate  = Some(diagnosisRd.symptomOnsetDate),
           value      = hpoCoding,
           status     = None 
@@ -282,7 +287,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       } yield RDNGSReport(
         id             = newId[RDNGSReport](1),
         patient        = Reference.to(patient),
-        issuedOn       = diagnosisRd.molecularBoardDecisionDate, // WARNING: TODO infer date?
+        issuedOn       = diagnosisRd.molecularBoardDecisionDate, // WARNING: How to infer date?
         `type`         = Coding(seqType),
         sequencingInfo = None, // WARNING: Not represented in source model
         conclusion     = None, // WARNING: Not represented in source model 
@@ -301,7 +306,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         patient                          = Reference.to(patient),
         issuedOn                         = metaData.molecularBoardDecisionDate,
         boardType                        = Some(Coding(CarePlan.BoardType.IndicationBoard)),
-        noSequencingPerformedReason      = metaData.rejectionJustification.map(_.mapTo[CarePlan.NoSequencingPerformedReason.Value]).map(Coding(_)),
+        noSequencingPerformedReason      = metaData.rejectionJustification.map(_.mapTo[Coding[CarePlan.NoSequencingPerformedReason.Value]]),
         geneticCounselingRecommended     = None,
         reevaluationRecommended          = None,
         therapyRecommendations           = None,
@@ -327,7 +332,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
                   patient            = Reference.to(patient),
                   issuedOn           = carePlan.molecularBoardDecisionDate,
                   category           = Coding[RDTherapy.Category.Value](recommendation.`type`.value),
-                  `type`             = Coding(recommendation.strategy.mapTo[RDTherapy.Type.Value]),
+                  `type`             = recommendation.strategy.mapTo[Coding[RDTherapy.Type.Value]],
                   medication         = None,
                   supportingVariants = recommendation.variants.map(_.map(id => GeneAlterationReference(variant = Reference(id),gene = None)))
                 )
@@ -356,7 +361,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
                   id       = newId[ClinicalManagementRecommendation](1),
                   patient  = Reference.to(patient),
                   issuedOn = carePlan.molecularBoardDecisionDate,
-                  `type`   = Coding(value.mapTo[ClinicalManagementRecommendation.Type.Value]),
+                  `type`   = value.mapTo[Coding[ClinicalManagementRecommendation.Type.Value]],
                   notes    = None
                 )
               )
