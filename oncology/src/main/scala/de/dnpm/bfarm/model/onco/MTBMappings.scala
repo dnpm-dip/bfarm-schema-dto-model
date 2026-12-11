@@ -601,14 +601,12 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
     submission => OncologySubmission(
       submission.mapTo[Metadata],
       submission.mapTo[OncologyCase],
-      submission.record.indicationCarePlan
-        .collect { 
-          case plan if plan.noSequencingPerformedReason.isEmpty =>
-            submission.record.getNgsReports.filter(_.issuedOn isAfter plan.issuedOn)
-        }
-//        .map(plan => submission.record.getNgsReports.filter(_.issuedOn isAfter plan.issuedOn))
-        .filter(_.nonEmpty)
-        .map(_.mapTo[OncologyMolecular]),
+      submission.record.indicationCarePlan.collect { 
+        case plan if plan.noSequencingPerformedReason.isEmpty => submission.record.getNgsReports.filter(_.issuedOn isAfter plan.issuedOn)
+      }
+      .collect {
+        case ngsReports if ngsReports.nonEmpty => ngsReports.mapTo[OncologyMolecular]
+      },
       submission.record.getCarePlans.mapTo[Option[OncologyPlan]],
       submission.record.mapTo[Option[OncologyFollowUps]]
     )
