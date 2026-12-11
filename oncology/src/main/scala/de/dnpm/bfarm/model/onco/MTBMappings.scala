@@ -19,6 +19,7 @@ import de.dnpm.dip.coding.{
 }
 import de.dnpm.dip.util.mapping.syntax._
 import de.dnpm.dip.service.mvh
+import de.dnpm.dip.service.mvh.extensions._
 import de.dnpm.dip.model.{
   BaseVariant,
   CarePlan,
@@ -599,11 +600,12 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
     submission => OncologySubmission(
       submission.mapTo[Metadata],
       submission.mapTo[OncologyCase],
-      submission.record.ngsReports
-        .flatMap(
-          reports =>
-            Option.when(reports.nonEmpty)(reports.mapTo[OncologyMolecular])
-        ),
+      submission.record.indicationCarePlan.collect { 
+        case plan if plan.noSequencingPerformedReason.isEmpty => submission.record.getNgsReports.filter(_.issuedOn isAfter plan.issuedOn)
+      }
+      .collect {
+        case ngsReports if ngsReports.nonEmpty => ngsReports.mapTo[OncologyMolecular]
+      },
       submission.record.getCarePlans.mapTo[Option[OncologyPlan]],
       submission.record.mapTo[Option[OncologyFollowUps]]
     )
