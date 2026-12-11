@@ -62,6 +62,9 @@ object OncologyCase
     germlineDiagnoses: Option[Set[Coding[ICD10GM]]],
     histology: Coding[ICDO3.M],
     topography: Coding[ICDO3.T],
+    // NOTE: Would be better to declare as Option[OBDSGrading.Value],
+    // but this would be a breaking change w.r.t to currently stored data sets
+    // with values outside of the Enum valueSet, so keep as Code[OBDSGrading.Value]
     grading: Option[Code[OBDSGrading.Value]],
     tnmClassifications: Option[Set[Coding[TumorStaging.TNM.Systems]]],
     additionalClassification: Option[List[KeyCoding[TumorStaging.OtherSystems]]],

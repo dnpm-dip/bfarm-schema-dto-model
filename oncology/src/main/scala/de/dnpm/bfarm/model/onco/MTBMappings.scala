@@ -106,7 +106,9 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
           .map(_.latestBy(_.date))
           .flatMap(
             _.codes.collectFirst {
-              case coding if coding.system == Coding.System[OBDSGrading.Value].uri => coding.code.asInstanceOf[Code[OBDSGrading.Value]]
+              case Coding(code,_,system,_) if system == Coding.System[OBDSGrading.Value].uri => code.value
+            } collect { 
+              case OBDSGrading(value) => Coding(value).code
             }
           ),
         tumorStaging
