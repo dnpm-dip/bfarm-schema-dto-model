@@ -603,6 +603,7 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
       submission.mapTo[OncologyCase],
       submission.record.indicationCarePlan
         .map(plan => submission.record.getNgsReports.filter(_.issuedOn isAfter plan.issuedOn))
+        .filter(_.nonEmpty)
         .map(_.mapTo[OncologyMolecular]),
       submission.record.getCarePlans.mapTo[Option[OncologyPlan]],
       submission.record.mapTo[Option[OncologyFollowUps]]
