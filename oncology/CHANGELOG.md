@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.8](https://github.com/dnpm-dip/bfarm-schema-dto-model/compare/dnpm-bfarm-model-oncology-v1.0.7...dnpm-bfarm-model-oncology-v1.0.8) (2026-12-11)
+
+
+### Bug Fixes
+
+* Added guard to ensure only valid OBDSGrading codes be mapped to tumor grading output ([#27](https://github.com/dnpm-dip/bfarm-schema-dto-model/issues/27)) ([2dbc8a4](https://github.com/dnpm-dip/bfarm-schema-dto-model/commit/2dbc8a4f2be48acbc28aea7f993626c3949456fd))
+* OncologyMolecular mapping ([#26](https://github.com/dnpm-dip/bfarm-schema-dto-model/issues/26)) ([bce96e7](https://github.com/dnpm-dip/bfarm-schema-dto-model/commit/bce96e7e3d998bf02295871714b5156cfe2eedb3))
+* Removed obsolete value RECIST.MR (mixed response) from mapping ([#24](https://github.com/dnpm-dip/bfarm-schema-dto-model/issues/24)) ([35d0482](https://github.com/dnpm-dip/bfarm-schema-dto-model/commit/35d0482c4c847002f5ad449bd514a860cd1b2c12))
+
 ## [1.0.7](https://github.com/dnpm-dip/bfarm-schema-dto-model/compare/dnpm-bfarm-model-oncology-v1.0.6...dnpm-bfarm-model-oncology-v1.0.7) (2026-10-29)
 
 
