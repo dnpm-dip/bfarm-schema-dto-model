@@ -12,6 +12,7 @@ import de.dnpm.dip.model.{
   Id,
   Patient,
   PatientRecord,
+  Reference,
   Site
 }
 import de.dnpm.dip.model.Study.Registries._
@@ -25,6 +26,10 @@ trait InverseBaseMappings[
 {
 
   val config: Config
+
+
+  protected implicit def toReference[T <: { def id: Id[T]}](t: T): Reference[T] =
+    Reference.to(t)
 
   protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
     Id(s"${tag.runtimeClass.getSimpleName}_$idx")

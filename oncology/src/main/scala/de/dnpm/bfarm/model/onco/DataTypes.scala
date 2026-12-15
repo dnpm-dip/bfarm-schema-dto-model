@@ -126,6 +126,9 @@ final case class CodingWithDate[T]
   extension: LocalDate
 )
 extends CodingWithExtension[T,LocalDate]
+{
+  def date = extension
+}
 
 object CodingWithDate
 {

@@ -169,7 +169,7 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
         )
         .map(_.atEndOfMonth)
 
-      implicit val patient = metaData.mapTo[Patient].pipe(_.copy(dateOfDeath = dateOfDeath))
+      implicit val patient = metaData.mapTo[Patient].copy(dateOfDeath = dateOfDeath)
 
       val episodeOfCare = RDEpisodeOfCare(
         id = newId[RDEpisodeOfCare](1),
