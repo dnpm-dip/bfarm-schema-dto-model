@@ -1,6 +1,11 @@
 package de.dnpm.bfarm.model.base
 
 
+import de.dnpm.dip.coding.{
+  CodedEnum,
+  CodeSystem,
+  Coding
+}
 import de.dnpm.dip.model
 import model.{
   CarePlan,
@@ -18,11 +23,35 @@ trait EnumMappingOps
     mapping.map {
       case (t,u) => u -> t
     }
+
+  implicit def widenEnumValueMappingToCoding[In <: Enumeration, Out <: Enumeration](
+    implicit
+    f: In#Value => Out#Value,
+    cs: CodeSystem[Out#Value]
+  ): In#Value => Coding[Out#Value] =
+    f.andThen(Coding(_))
+
+ implicit def narrowCodingEnumValueMapping[In <: CodedEnum, Out <: Enumeration](
+    implicit
+    f: In#Value => Out#Value,
+    companion: shapeless.Witness.Aux[In]
+  ): Coding[In#Value] => Out#Value =
+    f.compose(_.code.enumValue)
+
+  implicit def enumCodingMappingFromValueMapping[In <: CodedEnum, Out <: CodedEnum](
+    implicit 
+    f: In#Value => Out#Value,
+    companion: shapeless.Witness.Aux[In],
+    cs: CodeSystem[Out#Value]
+  ): Coding[In#Value] => Coding[Out#Value] =
+    f.compose[Coding[In#Value]](_.code.enumValue).andThen(Coding(_))
+
 }
 
 
 trait EnumMappings extends EnumMappingOps
 {
+  
 
   implicit val diseaseType: Map[mvh.UseCase.Value,Metadata.DiseaseType.Value] =
     Map(

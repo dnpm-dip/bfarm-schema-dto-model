@@ -5,11 +5,6 @@ import de.dnpm.bfarm.model.base.{
   DiagnosticType,
   EnumMappings
 }
-import de.dnpm.dip.coding.{
-  CodedEnum,
-  CodeSystem,
-  Coding
-}
 import de.dnpm.dip.model.{
   BaseVariant,
   NGSReport
@@ -31,6 +26,7 @@ import RDMolecular.Variant.{
 trait RDEnumMappings extends EnumMappings
 {
 
+/*
   implicit def widenEnumValueMappingToCoding[In <: Enumeration, Out <: Enumeration](
     implicit
     f: In#Value => Out#Value,
@@ -52,7 +48,7 @@ trait RDEnumMappings extends EnumMappings
     cs: CodeSystem[Out#Value]
   ): Coding[In#Value] => Coding[Out#Value] =
     f.compose[Coding[In#Value]](_.code.enumValue).andThen(Coding(_))
-
+*/
 
 
   implicit val diagnosisExtent: Map[RDDiagnosis.FamilyControlLevel.Value,RDCase.Diagnosis.Extent.Value] =

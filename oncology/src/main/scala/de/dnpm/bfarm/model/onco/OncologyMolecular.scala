@@ -77,8 +77,8 @@ object OncologyMolecular
     endPosition: Long,
     ref: String,
     alt: String,
-    dnaChange: Code[HGVS],
-    proteinChange: Option[Code[HGVS]],
+    dnaChange: Code[HGVS.DNA],
+    proteinChange: Option[Code[HGVS.Protein]],
     transcriptId: Option[Coding[Transcript.Systems]],
     variantTypes: Option[List[Coding[SequenceOntology]]],
     loh: Option[Boolean]

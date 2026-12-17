@@ -32,7 +32,7 @@ import PatientStatus.LostToFU
 import de.dnpm.dip.mtb.model._
 
 
-trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
+trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTBEnumMappings
 {
 
   override val useCase: mvh.UseCase.Value = mvh.UseCase.MTB
@@ -134,54 +134,15 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
   }
 
 
-  protected implicit val priorDiagnostics: MolecularDiagnosticReport => OncologyCase.PriorDiagnostics = {
-
-    import DiagnosticType._           
-
-    implicit val diagnosticType: MolecularDiagnosticReport.Type.Value => DiagnosticType.Value =
-      Map(
-        MolecularDiagnosticReport.Type.Array           -> Array,
-        MolecularDiagnosticReport.Type.Single          -> Single,
-        MolecularDiagnosticReport.Type.Karyotyping     -> Karyotyping,
-        MolecularDiagnosticReport.Type.GenePanel       -> Panel,
-        MolecularDiagnosticReport.Type.Panel           -> Panel,
-        MolecularDiagnosticReport.Type.Exome           -> Exome,
-        MolecularDiagnosticReport.Type.GenomeShortRead -> GenomeShortRead,
-        MolecularDiagnosticReport.Type.GenomeLongRead  -> GenomeLongRead
-      )
-      .orElse {
-        case _ => Other          
-      }
-
+  protected implicit val priorDiagnostics: MolecularDiagnosticReport => OncologyCase.PriorDiagnostics =
     report => OncologyCase.PriorDiagnostics(
       report.`type`.code.enumValue.mapTo[DiagnosticType.Value],
       Some(report.issuedOn),
       // Simple Variants and Copy Number Variants not represented in MTB-KDS PRIOR molecular diagnostics
       None,
       None
-    )
-    
-  }
-
-
-  protected implicit val statusReason: MTBTherapy.StatusReason.Value => TerminationReason.Value = {
-
-    import MTBTherapy.StatusReason._
-
-    Map(
-      PatientRefusal                       -> TerminationReason.V,
-      PatientDeath                         -> TerminationReason.T,
-      Progression                          -> TerminationReason.P,
-      Toxicity                             -> TerminationReason.A,
-      RegularCompletion                    -> TerminationReason.E,
-      RegularCompletionWithDosageReduction -> TerminationReason.R,
-      RegularCompletionWithSubstanceChange -> TerminationReason.W
-    )
-    .orElse { 
-      _ => TerminationReason.S
-    }
-  }
-
+    ) 
+  
 
   protected implicit def priorTherapy(
     implicit responses: List[Response]
@@ -256,36 +217,20 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
         None   // Not defind in MTB-KDS
       )
 
-    implicit val cnvMapping: CNV => Set[CopyNumberVariant] = {
-      cnv => 
+    implicit val cnvMapping: CNV => Set[CopyNumberVariant] =
+      cnv => cnv.reportedAffectedGenes.getOrElse(Set.empty).map(
+        gene => CopyNumberVariant(
+          Id(s"${cnv.id.value}_${gene.display.getOrElse("")}"),
+          GenomicSource.Somatic,
+          Some(gene),
+          cnv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
+          cnv.`type`.mapTo[CopyNumberVariant.Type.Value],
+          Some(cnv.chromosome.mapTo[Chromosome.Value]),
+          cnv.startRange.map(_.start),
+          cnv.endRange.map(_.start)
+        )
+      )
     
-        import CNV.Type._
-    
-        val typ =
-          cnv.`type` match {
-            case CNV.Type(LowLevelGain)  => CopyNumberVariant.Type.LowLevelGain
-            case CNV.Type(HighLevelGain) => CopyNumberVariant.Type.HighLevelGain
-            case _                       => CopyNumberVariant.Type.Loss // Last case: Loss
-          }
-    
-        val start = cnv.startRange.map(_.start)
-        val end   = cnv.endRange.map(_.start)
-    
-        cnv.reportedAffectedGenes.getOrElse(Set.empty)
-          .map(gene =>
-            CopyNumberVariant(
-              Id(s"${cnv.id.value}_${gene.display.getOrElse("")}"),
-              GenomicSource.Somatic,
-              Some(gene),
-              cnv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
-              typ,
-              Some(cnv.chromosome.mapTo[Chromosome.Value]),
-              start,
-              end 
-            )
-          )
-    
-    }
 
     implicit val complexBiomarkerMapping: SomaticNGSReport => ComplexBiomarker = {
       report =>
@@ -312,12 +257,11 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
     }
 
 
-    reports =>
-      OncologyMolecular(
-        Option(reports.flatMap(_.results.simpleVariants.getOrElse(List.empty)).mapAllTo[SmallVariant]).filter(_.nonEmpty),
-        Option(reports.flatMap(_.results.copyNumberVariants.getOrElse(List.empty).flatMap(_.mapTo[Set[CopyNumberVariant]]))).filter(_.nonEmpty),
-        Option(reports.mapAllTo[ComplexBiomarker]).filter(_.nonEmpty)
-      )
+    reports => OncologyMolecular(
+      Option(reports.flatMap(_.results.simpleVariants.getOrElse(List.empty)).mapAllTo[SmallVariant]).filter(_.nonEmpty),
+      Option(reports.flatMap(_.results.copyNumberVariants.getOrElse(List.empty).flatMap(_.mapTo[Set[CopyNumberVariant]]))).filter(_.nonEmpty),
+      Option(reports.mapAllTo[ComplexBiomarker]).filter(_.nonEmpty)
+    )
 
   }
 
@@ -328,79 +272,32 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
       SystemicTherapyRecommendation
     }
 
-    implicit val prioritytoInt: MTBRecommendation.Priority.Value => Int =
-      Map(
-        MTBRecommendation.Priority.One    -> 1,
-        MTBRecommendation.Priority.Two    -> 2,
-        MTBRecommendation.Priority.Three  -> 3,
-        MTBRecommendation.Priority.Four   -> 4,
-        MTBRecommendation.Priority.Five   -> 5,
-        MTBRecommendation.Priority.Six    -> 6,
-        MTBRecommendation.Priority.Seven  -> 7,
-        MTBRecommendation.Priority.Eight  -> 8,
-        MTBRecommendation.Priority.Nine   -> 9,
-        MTBRecommendation.Priority.Ten    -> 10,
-        MTBRecommendation.Priority.Eleven -> 11,
-        MTBRecommendation.Priority.Twelve -> 12
+    implicit val therayRecommendation: MTBMedicationRecommendation => SystemicTherapyRecommendation = 
+      recommendation => OncologyPlan.SystemicTherapyRecommendation(
+        recommendation.id,
+        recommendation
+          .useType
+          .getOrElse(Coding(MTBMedicationRecommendation.UseType.Unknown))
+          .code.enumValue
+          .mapTo[SystemicTherapyRecommendation.Type.Value],
+        recommendation.medication.mapAllTo[Substance],
+        recommendation.levelOfEvidence
+          .map(_.grading)
+          .getOrElse(Coding(LevelOfEvidence.Grading.Undefined))
+          .code,
+        recommendation
+          .levelOfEvidence
+          .flatMap(_.addendums.map(_.map(_.code)))
+          .getOrElse(Set.empty),
+        recommendation.priority.code.enumValue.mapTo[Int],
+        recommendation.supportingVariants.map(_.map(_.variant.id)),
+        recommendation
+          .category
+          .getOrElse(Set.empty)
+          .collect { case MTBMedicationRecommendation.Category(value) => value }
+          .mapTo[SystemicTherapyRecommendation.Strategy.Value]
       )
- 
-    implicit val therayRecommendation: MTBMedicationRecommendation => SystemicTherapyRecommendation = {
- 
-      import MTBMedicationRecommendation.UseType
-
-      implicit val useType: UseType.Value => SystemicTherapyRecommendation.Type.Value =
-        Map(
-          UseType.InLabel       -> SystemicTherapyRecommendation.Type.InLabel, 
-          UseType.OffLabel      -> SystemicTherapyRecommendation.Type.OffLabel,
-          UseType.Compassionate -> SystemicTherapyRecommendation.Type.Compassionate,
-          UseType.SecPreventive -> SystemicTherapyRecommendation.Type.SecPreventive,
-          UseType.Unknown       -> SystemicTherapyRecommendation.Type.Unknown      
-        )
-
-      implicit val category: Set[MTBMedicationRecommendation.Category.Value] => SystemicTherapyRecommendation.Strategy.Value = {
-         import MTBMedicationRecommendation.Category._
-         Map(
-           Set(CH,IM,ZS) -> SystemicTherapyRecommendation.Strategy.CIZ,
-           Set(CH,IM)    -> SystemicTherapyRecommendation.Strategy.CI,
-           Set(CH,ZS)    -> SystemicTherapyRecommendation.Strategy.CZ,
-           Set(IM,ZS)    -> SystemicTherapyRecommendation.Strategy.IZ,
-           Set(CH)       -> SystemicTherapyRecommendation.Strategy.CH,
-           Set(HO)       -> SystemicTherapyRecommendation.Strategy.HO,
-           Set(IM)       -> SystemicTherapyRecommendation.Strategy.IM,
-           Set(ZS)       -> SystemicTherapyRecommendation.Strategy.ZS,
-           Set(SZ)       -> SystemicTherapyRecommendation.Strategy.SZ,
-         )
-         .orElse {
-           case _ => SystemicTherapyRecommendation.Strategy.SO
-         }
-      }
-        
-      recommendation =>
-        OncologyPlan.SystemicTherapyRecommendation(
-          recommendation.id,
-          recommendation
-            .useType
-            .getOrElse(Coding(UseType.Unknown))
-            .code.enumValue
-            .mapTo[SystemicTherapyRecommendation.Type.Value],
-          recommendation.medication.mapAllTo[Substance],
-          recommendation.levelOfEvidence
-            .map(_.grading)
-            .getOrElse(Coding(LevelOfEvidence.Grading.Undefined))
-            .code,
-          recommendation
-            .levelOfEvidence
-            .flatMap(_.addendums.map(_.map(_.code)))
-            .getOrElse(Set.empty),
-          recommendation.priority.code.enumValue.mapTo[Int],
-          recommendation.supportingVariants.map(_.map(_.variant.id)),
-          recommendation
-            .category
-            .getOrElse(Set.empty)
-            .collect { case MTBMedicationRecommendation.Category(value) => value }
-            .mapTo[SystemicTherapyRecommendation.Strategy.Value]
-        )
-    }
+  
  
     implicit val studyRecommendation: MTBStudyEnrollmentRecommendation => StudyRecommendation = {
  
@@ -497,18 +394,6 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission]
 
 
   protected implicit val followUpMapping: MTBPatientRecord => Option[OncologyFollowUps] = {
-  
-    import RECIST._
-
-    implicit val standardRecist: PartialFunction[RECIST.Value,FollowUp.RECIST.Value] =
-      Map(
-        CR -> FollowUp.RECIST.CR,
-        PR -> FollowUp.RECIST.PR,
-        MR -> FollowUp.RECIST.PR,  // ???
-        SD -> FollowUp.RECIST.SD,
-        PD -> FollowUp.RECIST.PD,
-      )
-
 
     implicit def therapiesMapping(
       implicit responses: List[Response]
