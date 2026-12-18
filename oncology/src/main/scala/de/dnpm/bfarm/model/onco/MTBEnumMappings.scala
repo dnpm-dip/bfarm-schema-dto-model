@@ -124,7 +124,7 @@ trait MTBEnumMappings extends EnumMappings
     }
 
 
-  implicit val medicationUseType: MTBMedicationRecommendation.UseType.Value => SystemicTherapyRecommendation.Type.Value =
+  implicit val recommendationType: Map[MTBMedicationRecommendation.UseType.Value,SystemicTherapyRecommendation.Type.Value] =
     Map(
       MTBMedicationRecommendation.UseType.InLabel       -> SystemicTherapyRecommendation.Type.InLabel,
       MTBMedicationRecommendation.UseType.OffLabel      -> SystemicTherapyRecommendation.Type.OffLabel,
@@ -132,6 +132,10 @@ trait MTBEnumMappings extends EnumMappings
       MTBMedicationRecommendation.UseType.SecPreventive -> SystemicTherapyRecommendation.Type.SecPreventive,
       MTBMedicationRecommendation.UseType.Unknown       -> SystemicTherapyRecommendation.Type.Unknown
     )
+
+  implicit val medicationUseType: Map[SystemicTherapyRecommendation.Type.Value,MTBMedicationRecommendation.UseType.Value] =
+    inverse(recommendationType)
+
 
 
   implicit val recommendationStrategy: Set[MTBMedicationRecommendation.Category.Value] => SystemicTherapyRecommendation.Strategy.Value = {
@@ -198,7 +202,9 @@ trait MTBEnumMappings extends EnumMappings
     ) 
     
 
-  implicit val standardRecist: PartialFunction[RECIST.Value,FollowUp.RECIST.Value] = {
+  // Source value set contains non-standard values MR, NA introduced by MTB working group.
+  // Hence the partial mapping onto the standard value set in the target model
+  implicit val targetRecist: PartialFunction[RECIST.Value,FollowUp.RECIST.Value] = {
     import RECIST._
     Map(
       CR -> FollowUp.RECIST.CR,
@@ -207,6 +213,17 @@ trait MTBEnumMappings extends EnumMappings
       PD -> FollowUp.RECIST.PD,
     )
   }
+  
+  implicit val inverseRecist: Map[FollowUp.RECIST.Value,RECIST.Value] = {
+    import RECIST._
+    Map(
+       FollowUp.RECIST.CR -> CR,
+       FollowUp.RECIST.PR -> PR,
+       FollowUp.RECIST.SD -> SD,
+       FollowUp.RECIST.PD -> PD,
+    )
+  }
+
 
 
 

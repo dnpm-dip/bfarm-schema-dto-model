@@ -18,7 +18,6 @@ import de.dnpm.dip.mtb.model.{
   OBDSGrading,
   MTBTherapy,
   MTBSystemicTherapy,
-  RECIST,
   TumorStaging
 }
 import de.dnpm.bfarm.model.base.{
@@ -112,7 +111,7 @@ object OncologyCase
     therapyEndDate: Option[LocalDate],
     substances: Option[Set[Substance]],
     terminationReasonOBDS: Option[TerminationReason.Value],
-    therapyResponse: Option[Code[RECIST.Value]]
+    therapyResponse: Option[FollowUp.RECIST.Value]
   )
 
   object PriorTherapy

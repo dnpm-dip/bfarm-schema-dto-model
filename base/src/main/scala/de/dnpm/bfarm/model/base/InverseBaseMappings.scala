@@ -34,6 +34,10 @@ trait InverseBaseMappings[
   protected def newId[T](idx: Int)(implicit tag: ClassTag[T]): Id[T] =
     Id(s"${tag.runtimeClass.getSimpleName}_$idx")
 
+  protected def newId[T](suffix: String)(implicit tag: ClassTag[T]): Id[T] =
+    Id(s"${tag.runtimeClass.getSimpleName}_$suffix")
+
+
   protected implicit def idToOther[T,U](id: Id[T]): Id[U] =
     id.asInstanceOf[Id[U]]
 

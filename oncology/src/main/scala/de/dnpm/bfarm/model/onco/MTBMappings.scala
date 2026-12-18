@@ -72,7 +72,7 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
         diagnoses.partition(_.`type`.latestBy(_.date).value.code.enumValue == MTBDiagnosis.Type.Main)
           .pipe { case (mains,others) => (mains.head,others) }
 
-      val germlineDiagnoses =
+      val germlineDiagnosisCodes =
         Option(
           diagnoses
             .flatMap(_.germlineCodes.getOrElse(Set.empty))
@@ -83,34 +83,28 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
       val tumorStaging = mainDiagnosis.staging.map(_.latestBy(_.date))
 
       OncologyCase.Diagnosis(
-        CodingWithDate(
-          mainDiagnosis.code,
-          mainDiagnosis.recordedOn
-        ),
-        Option.when(otherDiagnoses.nonEmpty)(
+        mainDiagnosis = CodingWithDate(mainDiagnosis.code,mainDiagnosis.recordedOn),
+        additionalDiagnoses = Option.when(otherDiagnoses.nonEmpty)(
           otherDiagnoses.map(d => CodingWithDate(d.code,d.recordedOn)).toSet
         ),
-        record.getPerformanceStatus.minByOption(_.effectiveDate)
+        ecogPerformanceStatusScore = record.getPerformanceStatus.minByOption(_.effectiveDate)
           .map(_.value.code)
           .getOrElse(Code[ECOG.Value]("unknown")),
-        germlineDiagnoses.isDefined,
-        germlineDiagnoses,
-        mainDiagnosis.histology
+        germlineDiagnosisConfirmed = germlineDiagnosisCodes.isDefined,
+        germlineDiagnoses = germlineDiagnosisCodes,
+        histology = mainDiagnosis.histology
           .get.head  // Safe here because presence and integrity of Reference[HistologyReport] is enforced by validation
           .resolveOn(record.getHistologyReports)
           .get // Safe: see above
           .results.tumorMorphology.value,
-        mainDiagnosis.topography,
-        mainDiagnosis.grading
-          .map(_.latestBy(_.date))
-          .flatMap(
-            _.codes.collectFirst {
-              case c if c.system == Coding.System[OBDSGrading.Value].uri =>
-                c.code.asInstanceOf[Code[OBDSGrading.Value]]
-            }
-          ),
-        tumorStaging
-          .flatMap(_.tnmClassification)
+        topography = mainDiagnosis.topography,
+        grading = mainDiagnosis.grading.map(_.latestBy(_.date)).flatMap(
+          _.codes.collectFirst {
+            case c if c.system == Coding.System[OBDSGrading.Value].uri =>
+              c.code.asInstanceOf[Code[OBDSGrading.Value]]
+          }
+        ),
+        tnmClassifications = tumorStaging.flatMap(_.tnmClassification)
           .collect { 
             case TumorStaging.TNM(t,n,m) =>
               Set(t,n,m).map(
@@ -124,52 +118,39 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
                 )
               )
           },
-        tumorStaging
-          .flatMap(
+        additionalClassification = tumorStaging.flatMap(
             _.otherClassifications
              .map(_.map(c => KeyCoding(c.code,c.system)))
           ),
-        performedSequencingType(record)
+        libraryType = performedSequencingType(record)
       )
   }
 
 
   protected implicit val priorDiagnostics: MolecularDiagnosticReport => OncologyCase.PriorDiagnostics =
     report => OncologyCase.PriorDiagnostics(
-      report.`type`.code.enumValue.mapTo[DiagnosticType.Value],
-      Some(report.issuedOn),
+      `type`          = report.`type`.code.enumValue.mapTo[DiagnosticType.Value],
+      date            = Some(report.issuedOn),
       // Simple Variants and Copy Number Variants not represented in MTB-KDS PRIOR molecular diagnostics
-      None,
-      None
+      simpleVariants  = None,
+      complexVariants = None
     ) 
-  
+
 
   protected implicit def priorTherapy(
     implicit responses: List[Response]
-  ): MTBSystemicTherapy => Option[OncologyCase.PriorTherapy] = {
-
-    import RECIST._
-
-    therapy =>
-      Option.when(therapy.period.isDefined)(
-        OncologyCase.PriorTherapy(
-          therapy.category.getOrElse(Coding(MTBSystemicTherapy.Category.S)).code,
-          therapy.intent.map(_.code),
-          therapy.period.get.start,
-          therapy.period.flatMap(_.endOption),
-          therapy.medication.map(_.mapAllTo[Substance]),
-          therapy.statusReason.map(_.code.enumValue.mapTo[TerminationReason.Value]),
-          responses
-            .collectFirst { 
-              case r if r.therapy.id == therapy.id => r.value
-            }
-            .collect { 
-              case coding @ RECIST(code) if Set(PD,SD,PR,CR) contains code => coding.code
-            }
-        )
+  ): MTBSystemicTherapy => Option[OncologyCase.PriorTherapy] = 
+    therapy =>Option.when(therapy.period.isDefined)(
+      OncologyCase.PriorTherapy(
+        treatmentType         = therapy.category.getOrElse(Coding(MTBSystemicTherapy.Category.S)).code,
+        intention             = therapy.intent.map(_.code),
+        therapyStartDate      = therapy.period.get.start,
+        therapyEndDate        = therapy.period.flatMap(_.endOption),
+        substances            = therapy.medication.map(_.mapAllTo[Substance]),
+        terminationReasonOBDS = therapy.statusReason.map(_.code.enumValue.mapTo[TerminationReason.Value]),
+        therapyResponse       = responses.collectFirst { case r if r.therapy.id == therapy.id => r.value }.map(_.code.enumValue).collect(targetRecist)
       )
-
-  }
+    )
 
 
   protected implicit val oncologyCase: mvh.Submission[MTBPatientRecord] => OncologyCase = {
@@ -198,36 +179,35 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
         case _                                                               => Localization.Neither
       }
   
-
     implicit val snvMapping: SNV => SmallVariant = 
       snv => SmallVariant(
-        snv.id,
-        GenomicSource.Somatic,
-        snv.chromosome.mapTo[Chromosome.Value],
-        snv.gene,
-        snv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
-        snv.position.start,
-        snv.position.end.getOrElse(snv.position.start),
-        snv.refAllele.value,
-        snv.altAllele.value,
-        snv.dnaChange,
-        snv.proteinChange,
-        Some(snv.transcriptId),
-        None,  // Not defind in MTB-KDS
-        None   // Not defind in MTB-KDS
+        identifier    = snv.id,
+        genomicSource = GenomicSource.Somatic,
+        chromosome    = snv.chromosome.mapTo[Chromosome.Value],
+        gene          = snv.gene,
+        localization  = snv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
+        startPosition = snv.position.start,
+        endPosition   = snv.position.end.getOrElse(snv.position.start),
+        ref           = snv.refAllele.value,
+        alt           = snv.altAllele.value,
+        dnaChange     = snv.dnaChange,
+        proteinChange = snv.proteinChange,
+        transcriptId  = Some(snv.transcriptId),
+        variantTypes  = None,  // Not defind in MTB-KDS
+        loh           = None   // Not defind in MTB-KDS
       )
 
     implicit val cnvMapping: CNV => Set[CopyNumberVariant] =
       cnv => cnv.reportedAffectedGenes.getOrElse(Set.empty).map(
         gene => CopyNumberVariant(
-          Id(s"${cnv.id.value}_${gene.display.getOrElse("")}"),
-          GenomicSource.Somatic,
-          Some(gene),
-          cnv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
-          cnv.`type`.mapTo[CopyNumberVariant.Type.Value],
-          Some(cnv.chromosome.mapTo[Chromosome.Value]),
-          cnv.startRange.map(_.start),
-          cnv.endRange.map(_.start)
+          identifier    = Id(s"${cnv.id.value}_${gene.display.getOrElse("")}"),
+          genomicSource = GenomicSource.Somatic,
+          gene          = Some(gene),
+          localization  = cnv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
+          cnvType       = cnv.`type`.mapTo[CopyNumberVariant.Type.Value],
+          chromosome    = Some(cnv.chromosome.mapTo[Chromosome.Value]),
+          startPosition = cnv.startRange.map(_.start),
+          endPosition   = cnv.endRange.map(_.start)
         )
       )
     
@@ -244,23 +224,23 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
             .hrdScore
             .flatMap(_.interpretation)
             .collect { case HRDScore.Interpretation(High) => true }
-    
+   
         ComplexBiomarker(
-          report.id,
-          None,
-          report.results.tmb.map(_.value.value),
-          hrdHigh,
-          hrdHigh,
-          hrdHigh
+          identifier = report.id,
+          ploidy     = None,
+          tmb        = report.results.tmb.map(_.value.value),
+          hrdHigh    = hrdHigh,
+          lstHigh    = hrdHigh,
+          taiHigh    = hrdHigh
         )
     
     }
 
 
     reports => OncologyMolecular(
-      Option(reports.flatMap(_.results.simpleVariants.getOrElse(List.empty)).mapAllTo[SmallVariant]).filter(_.nonEmpty),
-      Option(reports.flatMap(_.results.copyNumberVariants.getOrElse(List.empty).flatMap(_.mapTo[Set[CopyNumberVariant]]))).filter(_.nonEmpty),
-      Option(reports.mapAllTo[ComplexBiomarker]).filter(_.nonEmpty)
+      smallVariants      = Option(reports.flatMap(_.results.simpleVariants.getOrElse(List.empty)).mapAllTo[SmallVariant]).filter(_.nonEmpty),
+      copyNumberVariants = Option(reports.flatMap(_.results.copyNumberVariants.getOrElse(List.empty).flatMap(_.mapTo[Set[CopyNumberVariant]]))).filter(_.nonEmpty),
+      complexBiomarkers  = Option(reports.mapAllTo[ComplexBiomarker]).filter(_.nonEmpty)
     )
 
   }
@@ -274,24 +254,24 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
 
     implicit val therayRecommendation: MTBMedicationRecommendation => SystemicTherapyRecommendation = 
       recommendation => OncologyPlan.SystemicTherapyRecommendation(
-        recommendation.id,
-        recommendation
+        identifier = recommendation.id,
+        `type` = recommendation
           .useType
           .getOrElse(Coding(MTBMedicationRecommendation.UseType.Unknown))
           .code.enumValue
           .mapTo[SystemicTherapyRecommendation.Type.Value],
-        recommendation.medication.mapAllTo[Substance],
-        recommendation.levelOfEvidence
+        substances = recommendation.medication.mapAllTo[Substance],
+        evidenceLevel = recommendation.levelOfEvidence
           .map(_.grading)
           .getOrElse(Coding(LevelOfEvidence.Grading.Undefined))
           .code,
-        recommendation
+        evidenceLevelDetails = recommendation
           .levelOfEvidence
           .flatMap(_.addendums.map(_.map(_.code)))
           .getOrElse(Set.empty),
-        recommendation.priority.code.enumValue.mapTo[Int],
-        recommendation.supportingVariants.map(_.map(_.variant.id)),
-        recommendation
+        priority = recommendation.priority.code.enumValue.mapTo[Int],
+        variants = recommendation.supportingVariants.map(_.map(_.variant.id)),
+        therapeuticStrategy = recommendation
           .category
           .getOrElse(Set.empty)
           .collect { case MTBMedicationRecommendation.Category(value) => value }
@@ -310,21 +290,21 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
             .getOrElse(recommendation.study.head)
  
         StudyRecommendation(
-          recommendation.id,
-          studyRegisters(studyRef.system),
-          studyRef.display.getOrElse("N/A") ,
-          studyRef.id,
-          recommendation.medication.map(_.mapAllTo[Substance]),
-          recommendation.levelOfEvidence
+          identifier = recommendation.id,
+          register = studyRegisters(studyRef.system),
+          name = studyRef.display.getOrElse("N/A") ,
+          id = studyRef.id,
+          substances = recommendation.medication.map(_.mapAllTo[Substance]),
+          evidenceLevel = recommendation.levelOfEvidence
             .map(_.grading)
             .getOrElse(Coding(LevelOfEvidence.Grading.Undefined))
             .code,
-          recommendation
+          evidenceLevelDetails = recommendation
             .levelOfEvidence
             .flatMap(_.addendums.map(_.map(_.code)))
             .getOrElse(Set.empty),
-          recommendation.priority.code.enumValue.mapTo[Int],
-          recommendation.supportingVariants.map(_.map(_.variant.id))
+          priority = recommendation.priority.code.enumValue.mapTo[Int],
+          variants = recommendation.supportingVariants.map(_.map(_.variant.id))
         )
     }
  
@@ -355,40 +335,36 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
 
       // Pick the last CarePlan by date for molecularBoardDecisionDate
       therapyBoardPlans.maxByOption(_.issuedOn).map(_.issuedOn).map(
-        boardDate =>
-          OncologyPlan.CarePlan(
-            molecularBoardDecisionDate = boardDate,
-            studyRecommended = therapyBoardPlans.exists(_.studyEnrollmentRecommendations.exists(_.nonEmpty)),
-            counsellingRecommended = therapyBoardPlans.exists(_.geneticCounselingRecommendation.isDefined),
-            reEvaluationRecommended = therapyBoardPlans.exists(_.histologyReevaluationRequests.exists(_.nonEmpty)),
-            interventionRecommended = false,  // Not in MTB-KDS
-            suitableInterventions  = None,    // Not in MTB-KDS
-            otherRecommendations =
-              therapyBoardPlans
-                .flatMap(_.procedureRecommendations.getOrElse(List.empty))
-                .map(_.code)
-                .pipe { 
-                  case codings if codings.nonEmpty => Some(codings.map(_.code))
-                  case _                           => None
-                }
-          )
-        )
-    }
-
-    carePlans => 
-      carePlans.mapTo[Option[OncologyPlan.CarePlan]].map(plan =>
-        OncologyPlan(
-          plan,
-          Option(carePlans.flatMap(_.medicationRecommendations.getOrElse(List.empty)))
-            .collect {
-              case recs if recs.nonEmpty => recs.mapAllTo[SystemicTherapyRecommendation]
-            },
-          Option(carePlans.flatMap(_.studyEnrollmentRecommendations.getOrElse(List.empty)))
-            .collect {
-              case recs if recs.nonEmpty => recs.mapAllTo[StudyRecommendation]
+        boardDate => OncologyPlan.CarePlan(
+          molecularBoardDecisionDate = boardDate,
+          studyRecommended           = therapyBoardPlans.exists(_.studyEnrollmentRecommendations.exists(_.nonEmpty)),
+          counsellingRecommended     = therapyBoardPlans.exists(_.geneticCounselingRecommendation.isDefined),
+          reEvaluationRecommended    = therapyBoardPlans.exists(_.histologyReevaluationRequests.exists(_.nonEmpty)),
+          interventionRecommended    = false,  // Not in MTB-KDS
+          suitableInterventions      = None,    // Not in MTB-KDS
+          otherRecommendations       = therapyBoardPlans.flatMap(_.procedureRecommendations.getOrElse(List.empty))
+            .map(_.code)
+            .pipe { 
+              case codings if codings.nonEmpty => Some(codings.map(_.code))
+              case _                           => None
             }
         )
       )
+    }
+
+    carePlans => carePlans.mapTo[Option[OncologyPlan.CarePlan]].map(
+      plan => OncologyPlan(
+        carePlanOd = plan,
+        recommendedSystemicTherapies = Option(carePlans.flatMap(_.medicationRecommendations.getOrElse(List.empty)))
+          .collect {
+            case recs if recs.nonEmpty => recs.mapAllTo[SystemicTherapyRecommendation]
+          },
+        recommendedStudies = Option(carePlans.flatMap(_.studyEnrollmentRecommendations.getOrElse(List.empty)))
+          .collect {
+            case recs if recs.nonEmpty => recs.mapAllTo[StudyRecommendation]
+          }
+      )
+    )
 
   }
 
@@ -402,23 +378,17 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
     
         case therapy if therapy.period.isDefined =>
 
-          val response = 
-            responses
-              .filter(_.therapy.id == therapy.id)
-              .maxByOption(_.effectiveDate)
-         
+          val response = responses.filter(_.therapy.id == therapy.id).maxByOption(_.effectiveDate)
+        
           FollowUp.Therapy(
             // See https://github.com/BfArM-MVH/MVGenomseq_KDK/blob/0bcf96267d938272ba625ba6a568c213db978415/KDK/OncologyFollowUp.json#L148
-            therapy.basedOn.map(_.id)
-              .getOrElse(Id(randomUUID.toString)),
-            therapy.period.get.start,
-            therapy.period.flatMap(_.endOption),
-            therapy.statusReason.map(_.code.enumValue.mapTo[TerminationReason.Value]),
-            therapy.medication.map(_.mapAllTo[Substance]),
-            response.map(_.effectiveDate),
-            response
-              .map(_.value.code.enumValue)
-              .collect(standardRecist)
+            reference             = therapy.basedOn.map(_.id).getOrElse(Id(randomUUID.toString)),
+            therapyStartDate      =  therapy.period.get.start,
+            therapyEndDate        = therapy.period.flatMap(_.endOption),
+            terminationReasonOBDS = therapy.statusReason.map(_.code.enumValue.mapTo[TerminationReason.Value]),
+            substances            = therapy.medication.map(_.mapAllTo[Substance]),
+            therapyResponseDate   = response.map(_.effectiveDate),
+            therapyResponse       =response.map(_.value.code.enumValue).collect(targetRecist)
           )
     
       }
@@ -439,29 +409,27 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
          OncologyFollowUps(
            NonEmptyList.of(
              FollowUp(
-               record.followUps.get.maxBy(_.date).date,
-               metachronousTumors.nonEmpty,
-               NonEmptyList.fromList(
+               followUpDate        = record.followUps.get.maxBy(_.date).date,
+               metachroneDiagnoses = metachronousTumors.nonEmpty,
+               additionalDiagnoses = NonEmptyList.fromList(
                  metachronousTumors.map(
-                   diag => 
-                     CodingWithDate(
-                       diag.code,
-                       diag.`type`.latestBy(_.date).date
-                     )
+                   diag => CodingWithDate(
+                     diag.code,
+                     diag.`type`.latestBy(_.date).date
+                   )
                  )
                ),
-               record.getPerformanceStatus.maxByOption(_.effectiveDate)
+               ecogPerformanceStatusScore = record.getPerformanceStatus.maxByOption(_.effectiveDate)
                  .map(_.value.code)
                  .getOrElse(Code[ECOG.Value]("unknown")),
-               record.patient.vitalStatus.code.enumValue.mapTo[VitalStatus.Value],
-               record.followUps
+               vitalStatus     = record.patient.vitalStatus.code.enumValue.mapTo[VitalStatus.Value],
+               lastContactDate = record.followUps
                  .getOrElse(List.empty)
                  .filter(_.patientStatus.collect { case PatientStatus(LostToFU) => true }.isDefined)
                  .maxByOption(_.date)
                  .map(_.date),
-               record.patient.dateOfDeath,
-               Option(record.getSystemicTherapies.map(_.latest).mapTo[List[FollowUp.Therapy]])
-                 .filter(_.nonEmpty)
+               deathDate = record.patient.dateOfDeath,
+               therapies = Option(record.getSystemicTherapies.map(_.latest).mapTo[List[FollowUp.Therapy]]).filter(_.nonEmpty)
              )
            )
          )
@@ -473,15 +441,13 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
 
   implicit val useCaseSubmission: mvh.Submission[MTBPatientRecord] => OncologySubmission =
     submission => OncologySubmission(
-      submission.mapTo[Metadata],
-      submission.mapTo[OncologyCase],
-      submission.record.ngsReports
-        .flatMap(
-          reports =>
-            Option.when(reports.nonEmpty)(reports.mapTo[OncologyMolecular])
-        ),
-      submission.record.getCarePlans.mapTo[Option[OncologyPlan]],
-      submission.record.mapTo[Option[OncologyFollowUps]]
+      metaData  = submission.mapTo[Metadata],
+      `case`    = submission.mapTo[OncologyCase],
+      molecular = submission.record.ngsReports.flatMap(
+        reports => Option.when(reports.nonEmpty)(reports.mapTo[OncologyMolecular])
+      ),
+      plan     = submission.record.getCarePlans.mapTo[Option[OncologyPlan]],
+      followUp = submission.record.mapTo[Option[OncologyFollowUps]]
     )
 
 }

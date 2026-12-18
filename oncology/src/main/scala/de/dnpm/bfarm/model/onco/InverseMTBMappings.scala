@@ -2,6 +2,7 @@ package de.dnpm.bfarm.model.onco
 
 
 import java.net.URI
+import java.time.LocalDateTime
 import cats.data.NonEmptyList
 import de.dnpm.dip.coding.{
   Coding,
@@ -11,12 +12,15 @@ import de.dnpm.dip.model.{
   CarePlan,
   Chromosome,
   ExternalId,
+  ExternalReference,
   FollowUp,
+  GeneAlterationReference,
   History,
   Medications,
   Patient,
   Period,
   Reference,
+  Study,
   Therapy
 }
 import de.dnpm.dip.util.mapping.syntax._
@@ -97,11 +101,50 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
     )
 */
 
+/*
+final case class SystemicTherapyRecommendation
+  (
+    identifier: Id[SystemicTherapyRecommendation],
+    `type`: SystemicTherapyRecommendation.Type.Value,
+    substances: Set[Substance],
+    evidenceLevel: Code[LevelOfEvidence.Grading.Value],
+    evidenceLevelDetails: Set[Code[LevelOfEvidence.Addendum.Value]],
+    priority: Int,
+    variants: Option[List[Id[Variant]]],
+    therapeuticStrategy: SystemicTherapyRecommendation.Strategy.Value
+  )
+  implicit def therapyRecommendationMapping(
+    implicit
+    patient: Patient,
+    mainDiagnosis: MTBDiagnosis
+  ): OncologyPlan.SystemicTherapyRecommendation => MTBMedicationRecommendation =
+    rec => MTBMedicationRecommendation(
+      id = rec.identifier,
+      patient = patient,
+      reason = Some(Reference.to(mainDiagnosis)),
+      issuedOn = cp.carePlanOd.molecularBoardDecisionDate,
+      priority = Coding(rec.priority.mapTo[MTBRecommendation.Priority.Value]),
+      levelOfEvidence = Some(
+        LevelOfEvidence(
+          grading = Coding(rec.evidenceLevel.enumValue),
+          addendums = Some(rec.evidenceLevelDetails.map(code => Coding(code.enumValue))).filter(_.nonEmpty),
+          publications = None
+        )
+      ),
+      category = Some(rec.therapeuticStrategy.mapTo[Set[MTBMedicationRecommendation.Category.Value]].map(Coding(_))),
+      medication = rec.substances.mapAllTo[Coding[Medications]],
+      useType = Some(Coding(rec.`type`.mapTo[MTBMedicationRecommendation.UseType.Value])),
+      supportingVariants = rec.variants.map(_.map(id => GeneAlterationReference(Reference(id),None))),
+      supportingFindings = None // WARNING: Not in source model
+    )
+*/
+    
+
+
 
   override implicit val submissionMapping: OncologySubmission => mvh.Submission[MTBPatientRecord] = {
-    case OncologySubmission(metaData,OncologyCase(diagnosisOd,priorDiagnostics,priorTherapies),molecularData,_,followUp) =>
+    case OncologySubmission(metaData,OncologyCase(diagnosisOd,priorDiagnostics,priorTherapies),molecularData,plan,followUp) =>
 
-      @annotation.unused
       val metadata = metaData.mapTo[mvh.Submission.Metadata]
 
       val dateOfDeath = followUp.flatMap(_.followUpOds.toList.flatMap(_.deathDate).maxOption)
@@ -109,7 +152,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       implicit val patient = metaData.mapTo[Patient].copy(dateOfDeath = dateOfDeath)
 
 
-      @annotation.unused
       val episodeOfCare = MTBEpisodeOfCare(
         id = newId[MTBEpisodeOfCare](1),
         patient = Reference.to(patient),
@@ -153,7 +195,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         ) 
       ) 
 
-      @annotation.unused
       val mainDiagnosis = MTBDiagnosis(
         id         = newId[MTBDiagnosis](1),
         patient    = patient,
@@ -197,7 +238,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         notes                    = None
       )
 
-      @annotation.unused
       val diagnoses = NonEmptyList.one(mainDiagnosis) ++
         diagnosisOd.additionalDiagnoses.map(_.toList.map(coding =>
           MTBDiagnosis(
@@ -223,7 +263,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         .getOrElse(List.empty)
 
 
-      @annotation.unused
       val ecogStatus = (
         (diagnosisOd.mainDiagnosis.date -> diagnosisOd.ecogPerformanceStatusScore) :: followUp.map(_.followUpOds.toList).getOrElse(List.empty).map(
           fu => fu.followUpDate -> fu.ecogPerformanceStatusScore
@@ -240,31 +279,46 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       } 
       
 
-      @annotation.unused
-      val guidelineTherapies = priorTherapies.map(
+      val (guidelineTherapies,guidelineTherapyResponses) = priorTherapies.map(
         _.zipWithIndex.map {
-          case (therapy,idx) => MTBSystemicTherapy(
-            id           = newId[MTBSystemicTherapy](idx+1),
-            patient      = patient,
-            reason       = None, // WARNING: Not represented in source model
-            therapyLine  = None, // WARNING: Not represented in source model
-            intent       = therapy.intention.map(code => Coding(code.enumValue)),
-            category     = Some(Coding(therapy.treatmentType.enumValue)),
-            basedOn      = None, // WARNING: Not represented in source model
-            recordedOn   = therapy.therapyStartDate,  // WARNING: Actual recording date not represented in source model
-            status       = Coding(Therapy.Status.Stopped),
-            statusReason = therapy.terminationReasonOBDS.map(_.mapTo[Coding[MTBTherapy.StatusReason.Value]]),
-            recommendationFulfillmentStatus = None,
-            dosage     = None, // WARNING: Not represented in source model
-            period     = Some(Period(therapy.therapyStartDate,therapy.therapyEndDate)),
-            medication = therapy.substances.map(_.mapAllTo[Coding[Medications]]),
-            notes      = None // WARNING: Not represented in source model
-          )
+          case (therapy,idx) =>
+            val guidelineTherapy = MTBSystemicTherapy(
+              id           = newId[MTBSystemicTherapy](idx+1),
+              patient      = patient,
+              reason       = None, // WARNING: Not represented in source model
+              therapyLine  = None, // WARNING: Not represented in source model
+              intent       = therapy.intention.map(code => Coding(code.enumValue)),
+              category     = Some(Coding(therapy.treatmentType.enumValue)),
+              basedOn      = None, // WARNING: Not represented in source model
+              recordedOn   = therapy.therapyStartDate,  // WARNING: Actual recording date not represented in source model
+              status       = Coding(Therapy.Status.Stopped),
+              statusReason = therapy.terminationReasonOBDS.map(_.mapTo[Coding[MTBTherapy.StatusReason.Value]]),
+              recommendationFulfillmentStatus = None, // WARNING: Not represented in source model
+              dosage     = None, // WARNING: Not represented in source model
+              period     = Some(Period(therapy.therapyStartDate,therapy.therapyEndDate)),
+              medication = therapy.substances.map(_.mapAllTo[Coding[Medications]]),
+              notes      = None // WARNING: Not represented in source model
+            )
+
+            val response = for {
+              value <- therapy.therapyResponse
+              date  <- therapy.therapyEndDate
+            } yield Response(
+              id            = newId[Response](idx+1),
+              patient       = patient,
+              therapy       = guidelineTherapy,
+              effectiveDate = date,  // WARNING: The effective response date is not in the source model, so use therapy end date
+              method        = None,  // WARNING: Not in source model
+              value         = Coding(value)
+            )
+
+           guidelineTherapy -> response
         }
+        .unzip
       )
+      .unzip
 
 
-      @annotation.unused
       val priorDiagnosticReports = priorDiagnostics.map(
         _.zipWithIndex.map {
           case (diagnostics,idx) => MolecularDiagnosticReport(
@@ -280,7 +334,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       )
 
 
-      @annotation.unused
       val ngsReport = for {
         ngs     <- molecularData
         seqType <- sequencingType.get(diagnosisOd.libraryType)
@@ -314,20 +367,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       )
 
 
-      @annotation.unused
-      val followUps = followUp.map(
-        _.followUpOds.toList.map(
-          fu => FollowUp(
-            date            = fu.followUpDate,
-            patient         = patient,
-            lastContactDate = None, // WARNING: not inferable
-            patientStatus   = None  // WARNING: not inferable
-          )
-        )
-      )
-
-
-      @annotation.unused
       val indicationBoardPlan = MTBCarePlan(
         id                               = newId[MTBCarePlan](1),
         patient                          = patient,
@@ -345,54 +384,197 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         notes                            = None 
       )
 
+      val therapyBoardPlan = plan.map {
+        case OncologyPlan(carePlan,therapyRecommendations,studyRecommendations) => MTBCarePlan(
+          id = newId[MTBCarePlan](2),
+          patient = patient,
+          reason = Some(Reference.to(mainDiagnosis)),
+          issuedOn = carePlan.molecularBoardDecisionDate,
+          boardType = Some(Coding(CarePlan.BoardType.TherapyBoard)),
+          noSequencingPerformedReason = None,
+          recommendationsMissingReason = Option.when(!therapyRecommendations.exists(_.nonEmpty) && !studyRecommendations.exists(_.nonEmpty))(
+            Coding(MTBCarePlan.RecommendationsMissingReason.NoTarget)
+          ),
+          geneticCounselingRecommendation = Option.when(carePlan.counsellingRecommended)(
+            GeneticCounselingRecommendation(
+              id = newId[GeneticCounselingRecommendation](1),
+              patient = patient,
+              issuedOn = carePlan.molecularBoardDecisionDate,
+              reason = Coding(GeneticCounselingRecommendation.Reason.Unknown)  // WARNING: Not in source model
+            )
+          ),
+          medicationRecommendations = therapyRecommendations.map(
+            _.map(
+              rec => MTBMedicationRecommendation(
+                id              = rec.identifier,
+                patient         = patient,
+                reason          = Some(Reference.to(mainDiagnosis)),
+                issuedOn        = carePlan.molecularBoardDecisionDate,
+                priority        = Coding(rec.priority.mapTo[MTBRecommendation.Priority.Value]),
+                levelOfEvidence = Some(
+                  LevelOfEvidence(
+                    grading      = Coding(rec.evidenceLevel.enumValue),
+                    addendums    = Some(rec.evidenceLevelDetails.map(code => Coding(code.enumValue))).filter(_.nonEmpty),
+                    publications = None
+                  )
+                ),
+                category           = Some(rec.therapeuticStrategy.mapTo[Set[MTBMedicationRecommendation.Category.Value]].map(Coding(_))),
+                medication         = rec.substances.mapAllTo[Coding[Medications]],
+                useType            = Some(Coding(rec.`type`.mapTo[MTBMedicationRecommendation.UseType.Value])),
+                supportingVariants = rec.variants.map(_.map(id => GeneAlterationReference(Reference(id),None))),
+                supportingFindings = None // WARNING: Not in source model
+              )
+            )
+          ),
+          procedureRecommendations = carePlan.otherRecommendations.map(
+            _.zipWithIndex.map {
+              case (code,idx) => MTBProcedureRecommendation( 
+                id                 = newId[MTBProcedureRecommendation](idx+1),
+                patient            = patient,
+                reason             = Some(Reference.to(mainDiagnosis)),
+                issuedOn           = carePlan.molecularBoardDecisionDate,
+                priority           = Coding(MTBRecommendation.Priority.Twelve), // WARNING: Not in source model but required: default to lowest priority
+                levelOfEvidence    = None, // WARNING: Not in source model
+                code               = Coding(code.enumValue),
+                supportingVariants = None, // WARNING: Not in source model
+                supportingFindings = None  // WARNING: Not in source model
+              )
+            }
+          ),
+          studyEnrollmentRecommendations = studyRecommendations.map(
+            _.map(
+              rec => MTBStudyEnrollmentRecommendation(
+                id              = rec.identifier,
+                patient         = patient,
+                reason          = Some(Reference.to(mainDiagnosis)),
+                issuedOn        = carePlan.molecularBoardDecisionDate,
+                levelOfEvidence = Some(
+                    LevelOfEvidence(
+                      grading      = Coding(rec.evidenceLevel.enumValue),
+                      addendums    = Some(rec.evidenceLevelDetails.map(code => Coding(code.enumValue))).filter(_.nonEmpty),
+                      publications = None
+                    )
+                  ),
+                priority         = Coding(rec.priority.mapTo[MTBRecommendation.Priority.Value]),
+                study            = NonEmptyList.one(
+                  ExternalReference[Study,Study.Registries](
+                    id      = rec.id,
+                    system  = studyRegistryURIs(rec.register),
+                    display = Some(rec.name)
+                  )
+                ),
+                medication         = rec.substances.map(_.mapAllTo[Coding[Medications]]),
+                supportingVariants = rec.variants.map(_.map(id => GeneAlterationReference(Reference(id),None))),
+                supportingFindings = None
+              )
+            )
+          ),
+          histologyReevaluationRequests  = None, // WARNING: Not in source model
+          rebiopsyRequests               = None, // WARNING: Not in source model
+          notes                          = None  // WARNING: Not in source model
+        )
+      }
+
+      val followUps = followUp.map(
+        _.followUpOds.toList.map(
+          fu => FollowUp(
+            date            = fu.followUpDate,
+            patient         = patient,
+            lastContactDate = fu.lastContactDate,
+            patientStatus   = None  // WARNING: not inferable
+          )
+        )
+      )
+
+      val (mtbTherapies,mtbTherapyResponses) = followUp.map(
+        _.followUpOds.toList.flatMap(
+          fu => fu.therapies.getOrElse(List.empty).zipWithIndex.map {
+            case (therapy,idx) =>
+              val mtbTherapy = MTBSystemicTherapy(
+                id           = newId[MTBSystemicTherapy](therapy.reference.value),
+                patient      = patient,
+                reason       = None, // WARNING: Not represented in source model
+                therapyLine  = None, // WARNING: Not represented in source model
+                intent       = None, // WARNING: Not represented in source model
+                category     = None, // WARNING: Not represented in source model
+                basedOn      = Some(Reference(therapy.reference)), 
+                recordedOn   = fu.followUpDate,
+                status       = Coding(
+                  if      (therapy.terminationReasonOBDS.isDefined) Therapy.Status.Stopped
+                  else if (therapy.therapyEndDate.isDefined) Therapy.Status.Completed
+                  else    Therapy.Status.Ongoing
+                ),
+                statusReason = therapy.terminationReasonOBDS.map(_.mapTo[Coding[MTBTherapy.StatusReason.Value]]),
+                recommendationFulfillmentStatus = None, // WARNING: Not represented in source model
+                dosage     = None, // WARNING: Not represented in source model
+                period     = Some(Period(therapy.therapyStartDate,therapy.therapyEndDate)),
+                medication = therapy.substances.map(_.mapAllTo[Coding[Medications]]),
+                notes      = None // WARNING: Not represented in source model
+              )
+             
+              val response = for {
+                value <- therapy.therapyResponse
+                date  <- therapy.therapyResponseDate
+              } yield Response(
+                id            = newId[Response](idx+1),
+                patient       = patient,
+                therapy       = mtbTherapy,
+                effectiveDate = date,
+                method        = None,  // WARNING: Not in source model
+                value         = Coding(value)
+              )
+             
+              mtbTherapy -> response
+          }
+        )
+        .unzip
+      )
+      .unzip
+
+      @annotation.unused
+      // Group mtbTherapies by ID into a History, assuming their ID obtained via
+      // the referenced recommendation (see above in CarePlan mapping)retained accross FollowUps,
+      // so that the conceptually same therapy over time keeps the same ID.
+      val mtbTherapyHistories: Option[List[History[MTBSystemicTherapy]]] =
+         mtbTherapies.map(
+          _.groupBy(_.id)
+           .collect { case (_,therapy :: therapies) => History(therapy,therapies: _*) }
+           .toList
+         )
+
+      val responses = for {
+        glResponses <- guidelineTherapyResponses.map(_.flatten)
+        mtbResponses <- mtbTherapyResponses.map(_.flatten)
+      } yield glResponses ++ mtbResponses
 
 
-/*
-final case class MTBCarePlan
-(
-  id: Id[MTBCarePlan],
-  patient: Reference[Patient],
-  reason: Option[Reference[MTBDiagnosis]],
-  issuedOn: LocalDate,
-  boardType: Option[Coding[CarePlan.BoardType.Value]],
-  noSequencingPerformedReason: Option[Coding[CarePlan.NoSequencingPerformedReason.Value]],
-  recommendationsMissingReason: Option[Coding[MTBCarePlan.RecommendationsMissingReason.Value]],
-  geneticCounselingRecommendation: Option[GeneticCounselingRecommendation],
-  medicationRecommendations: Option[List[MTBMedicationRecommendation]],
-  procedureRecommendations: Option[List[MTBProcedureRecommendation]],
-  studyEnrollmentRecommendations: Option[List[MTBStudyEnrollmentRecommendation]],
-  histologyReevaluationRequests: Option[List[HistologyReevaluationRequest]],
-  rebiopsyRequests: Option[List[RebiopsyRequest]],
-  notes: Option[List[String]]
-)
-*/
-
-/*
-final case class MTBPatientRecord
-(
-  patient: Patient,
-  episodesOfCare: NonEmptyList[MTBEpisodeOfCare],
-  diagnoses: NonEmptyList[MTBDiagnosis],
-  familyMemberHistories: Option[List[FamilyMemberHistory]],
-  guidelineTherapies: Option[List[MTBSystemicTherapy]],
-  guidelineProcedures: Option[List[OncoProcedure]],
-  performanceStatus: Option[List[PerformanceStatus]],
-  specimens: Option[List[TumorSpecimen]],
-  priorDiagnosticReports: Option[List[MolecularDiagnosticReport]],
-  histologyReports: Option[List[HistologyReport]],
-  ihcReports: Option[List[IHCReport]],
-  msiFindings: Option[List[MSI]],
-  ngsReports: Option[List[SomaticNGSReport]],
-  carePlans: Option[List[MTBCarePlan]],
-  followUps: Option[List[FollowUp]],
-  claims: Option[List[Claim]],
-  claimResponses: Option[List[ClaimResponse]],
-  systemicTherapies: Option[List[History[MTBSystemicTherapy]]],
-  studyInclusions: Option[List[History[StudyInclusion]]],
-  responses: Option[List[Response]]
-)
-*/
-      ???
+      mvh.Submission(
+        record = MTBPatientRecord(
+          patient                = patient,
+          episodesOfCare         = NonEmptyList.of(episodeOfCare),
+          diagnoses              = diagnoses,
+          familyMemberHistories  = None, // WARNING: Not in source model
+          guidelineTherapies     = guidelineTherapies,
+          guidelineProcedures    = None, // WARNING: Not in source model
+          performanceStatus      = Some(ecogStatus),
+          specimens              = Some(List(tumorSpecimen)),
+          priorDiagnosticReports = priorDiagnosticReports,
+          histologyReports       = Some(List(histologyReport)),
+          ihcReports             = None, // WARNING: Not in source model
+          msiFindings            = None, // WARNING: Not in source model
+          ngsReports             = ngsReport.map(List(_)),
+          carePlans              = Some(indicationBoardPlan :: therapyBoardPlan.toList),
+          followUps              = followUps,
+          claims                 = None, // WARNING: Not in source model
+          claimResponses         = None, // WARNING: Not in source model
+          systemicTherapies      = mtbTherapyHistories,
+          studyInclusions        = None, // WARNING: Not in source model,
+          responses = responses
+        ),
+        metadata,
+        LocalDateTime.now
+      )
 
   }
+
 }
