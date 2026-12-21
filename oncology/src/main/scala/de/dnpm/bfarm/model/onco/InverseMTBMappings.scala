@@ -89,12 +89,11 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
     )
 
 /*
-  // TODO
   implicit def tmbMapping(
     implicit 
     patient: Patient,
     tumorSpecimen: TumorSpecimen
-  ): OncologyMolecular.ComplexBiomarker => Option[TMB] =
+  ): Double => Option[TMB] =
     marker => marker.tmb.map(
       tmb => TMB(
         id = marker.identifier, // TODO: ID handling
@@ -105,7 +104,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       )
     )
 */
-
 
   override implicit val submissionMapping: OncologySubmission => mvh.Submission[MTBPatientRecord] = {
     case OncologySubmission(metaData,OncologyCase(diagnosisOd,priorDiagnostics,priorTherapies),molecularData,plan,followUp) =>
@@ -268,7 +266,7 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
               intent       = therapy.intention.map(code => Coding(code.enumValue)),
               category     = Some(Coding(therapy.treatmentType.enumValue)),
               basedOn      = None, // WARNING: Not represented in source model
-              recordedOn   = therapy.therapyStartDate,  // WARNING: Actual recording date not represented in source model
+              recordedOn   = therapy.therapyStartDate, // WARNING: Actual recording date not represented in source model
               status       = Coding(Therapy.Status.Stopped),
               statusReason = therapy.terminationReasonOBDS.map(_.mapTo[Coding[MTBTherapy.StatusReason.Value]]),
               recommendationFulfillmentStatus = None, // WARNING: Not represented in source model
@@ -280,12 +278,12 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
 
             val response = for {
               value <- therapy.therapyResponse
-              date  <- therapy.therapyEndDate
+              date  <- therapy.therapyEndDate // WARNING: The effective response date is not in the source model, so use therapy end date
             } yield Response(
               id            = newId[Response](idx+1),
               patient       = patient,
               therapy       = guidelineTherapy,
-              effectiveDate = date,  // WARNING: The effective response date is not in the source model, so use therapy end date
+              effectiveDate = date, 
               method        = None,  // WARNING: Not in source model
               value         = Coding(value)
             )
@@ -333,7 +331,22 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         ),
         results = SomaticNGSReport.Results(
           tumorCellContent   = None, // WARNING: Not in source model
-          tmb                = None, // TODO
+          tmb                = ngs.complexBiomarkers.flatMap(
+            _.flatMap(marker => marker.tmb.map(value => marker.identifier -> value)) match { 
+              case tmbWithId :: Nil => Some(tmbWithId)
+              // In case not exactly 1 TMB value occurs, use the maximum one
+              case tmbsWithId => tmbsWithId.maxByOption { case (_,value) => value }
+            }
+          )
+          .map {
+            case (id,value) => TMB(
+              id = id,
+              patient = patient,
+              specimen = tumorSpecimen,
+              value = TMB.Result(value),
+              interpretation = None // Not in source model
+            )
+          },
           brcaness           = None, // WARNING: Not in source model
           hrdScore           = None, // WARNING: Not in source model
           simpleVariants     = ngs.smallVariants.map(_.mapAllTo[SNV]),
