@@ -48,7 +48,10 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       gene             = variant.gene,
       localization     = variantLocalization.get(variant.localization).map(value => Set(Coding(value))),
       transcriptId     = variant.transcriptId.map(id => ExternalId[Transcript,Transcript.Systems](id.code.value,id.system))
-        .getOrElse(???),  //TODO: How to handle optionality in source model but required in target?
+        // WARNING: Due to optionality in the source model but required cardinality in the target model,
+        // fall back to an undefined/meaningless transcriptId when missing.
+        // But the alternative to skip variants without transcriptId would be an even greater information loss. 
+        .getOrElse(ExternalId[Transcript,Transcript.Systems]("-",URI.create("N/A"))),
       exonId           = None,
       position         = Variant.PositionRange(variant.startPosition,Some(variant.endPosition)),
       altAllele        = SNV.Allele(variant.alt),
