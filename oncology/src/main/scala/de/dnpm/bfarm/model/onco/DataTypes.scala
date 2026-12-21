@@ -32,6 +32,9 @@ final case class KeyCoding[T]
   key: Code[T],
   system: URI
 )
+{
+  def toCoding = Coding[T](key,None,system,None)
+}
 
 object KeyCoding
 {

@@ -3,6 +3,7 @@ package de.dnpm.bfarm.model.onco
 
 import java.net.URI
 import java.time.LocalDateTime
+import cats.data.Ior
 import cats.data.NonEmptyList
 import de.dnpm.dip.coding.{
   Coding,
@@ -63,32 +64,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       interpretation   = None                     // WARNING: Not in source model
     )
 
-/*
-  // WARNING: Due to the optionality of CNV.chromosome in the source model, but required cardinality in the target model,
-  // the mapping is only defined on input CNVs with a chromosome
-  implicit def cnvMapping(
-    implicit patient: Patient
-  ): OncologyMolecular.CopyNumberVariant => Option[CNV] = 
-    variant => variant.chromosome.map(
-      chr => CNV(
-        id                    = variant.identifier,
-        patient               = patient,
-        externalIds           = None, // WARNING: COSMIC or dbDNP Id not in source model
-        chromosome            = chr.mapTo[Chromosome.Value],
-        localization          = variantLocalization.get(variant.localization).map(value => Set(Coding(value))),
-        startRange            = variant.startPosition.map(Variant.PositionRange(_,None)),
-        endRange              = variant.endPosition.map(Variant.PositionRange(_,None)),
-        totalCopyNumber       = None, //WARNING: Not in source model
-        relativeCopyNumber    = None, //WARNING: Not in source model
-        cnA                   = None, //WARNING: Not in source model
-        cnB                   = None, //WARNING: Not in source model
-        reportedAffectedGenes = variant.gene.map(Set(_)),
-        reportedFocality      = None, //WARNING: Not in source model
-        `type`                = variant.cnvType.mapTo[Coding[CNV.Type.Value]],
-        copyNumberNeutralLoH = None //WARNING: Not in source model
-      )
-    )
-*/
 
   // WARNING: Due to the optionality of CNV.chromosome in the source model, but required cardinality in the target model,
   // the mapping is only defined on input CNVs with a chromosome
@@ -206,23 +181,36 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
             )
           )
         ), 
-        staging = diagnosisOd.tnmClassifications.map(
-          codes => History(
-            TumorStaging(
-              date   = diagnosisOd.mainDiagnosis.date,
-              method = Coding(TumorStaging.Method.Clinical), // WARNING: Not represented in source model but required, so default value used
-              tnmClassification = for { 
-                tnm <- diagnosisOd.tnmClassifications
-                t   <- tnm.find(_.code.value contains "T")
-                n   <- tnm.find(_.code.value contains "N")
-                m   <- tnm.find(_.code.value contains "M")
-              } yield TumorStaging.TNM(t,n,m),
-              otherClassifications = diagnosisOd.additionalClassification.map(
-                _.map { case KeyCoding(code,sys) => Coding(code,None,sys,None) }
-              )
-            )   
-          )
-        ),
+        staging = Ior.fromOptions(
+          diagnosisOd.additionalClassification.collect { case codings if codings.nonEmpty => codings.map(_.toCoding) },
+          for { 
+            tnm <- diagnosisOd.tnmClassifications.filter(_.nonEmpty)
+            t   <- tnm.find(_.code.value contains "T")
+            n   <- tnm.find(_.code.value contains "N")
+            m   <- tnm.find(_.code.value contains "M")
+          } yield TumorStaging.TNM(t,n,m),
+        )
+        .map {
+          case Ior.Both(other,tnm) => TumorStaging(
+            date                 = diagnosisOd.mainDiagnosis.date,
+            method               = Coding(TumorStaging.Method.Clinical), // WARNING: Not represented in source model but required, so default value used
+            tnmClassification    = Some(tnm), 
+            otherClassifications = Some(other)
+          )   
+          case Ior.Left(other) => TumorStaging(
+            date                 = diagnosisOd.mainDiagnosis.date,
+            method               = Coding(TumorStaging.Method.Clinical), // WARNING: Not represented in source model but required, so default value used
+            tnmClassification    = None,
+            otherClassifications = Some(other)
+          )   
+          case Ior.Right(tnm) => TumorStaging(
+            date                 = diagnosisOd.mainDiagnosis.date,
+            method               = Coding(TumorStaging.Method.Clinical), // WARNING: Not represented in source model but required, so default value used
+            tnmClassification    = Some(tnm),
+            otherClassifications = None
+          )   
+        }
+        .map(History(_)),
         guidelineTreatmentStatus = None, // WARNING: Not represented in source model
         histology                = Some(List(Reference.to(histologyReport))),
         notes                    = None
