@@ -99,7 +99,7 @@ object OncologyMolecular
     gene: Option[Coding[HGNC]],
     localization: Localization.Value,
     cnvType: CopyNumberVariant.Type.Value,
-    chromosome: Option[Chromosome.Value],
+    chromosome: Chromosome.Value,
     startPosition: Option[Long],
     endPosition: Option[Long],
   )

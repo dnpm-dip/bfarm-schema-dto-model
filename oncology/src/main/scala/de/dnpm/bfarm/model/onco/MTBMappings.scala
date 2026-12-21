@@ -205,7 +205,7 @@ trait MTBMappings extends Mappings[MTBPatientRecord,OncologySubmission] with MTB
           gene          = Some(gene),
           localization  = cnv.localization.getOrElse(Set.empty).mapTo[Localization.Value],
           cnvType       = cnv.`type`.mapTo[CopyNumberVariant.Type.Value],
-          chromosome    = Some(cnv.chromosome.mapTo[Chromosome.Value]),
+          chromosome    = cnv.chromosome.mapTo[Chromosome.Value],
           startPosition = cnv.startRange.map(_.start),
           endPosition   = cnv.endRange.map(_.start)
         )

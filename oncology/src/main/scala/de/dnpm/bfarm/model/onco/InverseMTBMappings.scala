@@ -63,7 +63,7 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       interpretation   = None                     // WARNING: Not in source model
     )
 
-
+/*
   // WARNING: Due to the optionality of CNV.chromosome in the source model, but required cardinality in the target model,
   // the mapping is only defined on input CNVs with a chromosome
   implicit def cnvMapping(
@@ -87,6 +87,30 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
         `type`                = variant.cnvType.mapTo[Coding[CNV.Type.Value]],
         copyNumberNeutralLoH = None //WARNING: Not in source model
       )
+    )
+*/
+
+  // WARNING: Due to the optionality of CNV.chromosome in the source model, but required cardinality in the target model,
+  // the mapping is only defined on input CNVs with a chromosome
+  implicit def cnvMapping(
+    implicit patient: Patient
+  ): OncologyMolecular.CopyNumberVariant => CNV = 
+    variant => CNV(
+      id                    = variant.identifier,
+      patient               = patient,
+      externalIds           = None, // WARNING: COSMIC or dbDNP Id not in source model
+      chromosome            = variant.chromosome.mapTo[Chromosome.Value],
+      localization          = variantLocalization.get(variant.localization).map(value => Set(Coding(value))),
+      startRange            = variant.startPosition.map(Variant.PositionRange(_,None)),
+      endRange              = variant.endPosition.map(Variant.PositionRange(_,None)),
+      totalCopyNumber       = None, //WARNING: Not in source model
+      relativeCopyNumber    = None, //WARNING: Not in source model
+      cnA                   = None, //WARNING: Not in source model
+      cnB                   = None, //WARNING: Not in source model
+      reportedAffectedGenes = variant.gene.map(Set(_)),
+      reportedFocality      = None, //WARNING: Not in source model
+      `type`                = variant.cnvType.mapTo[Coding[CNV.Type.Value]],
+      copyNumberNeutralLoH = None //WARNING: Not in source model
     )
 
 /*
@@ -325,7 +349,7 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
           brcaness           = None, // WARNING: Not in source model
           hrdScore           = None, // WARNING: Not in source model
           simpleVariants     = ngs.smallVariants.map(_.mapAllTo[SNV]),
-          copyNumberVariants = ngs.copyNumberVariants.map(_.mapAllTo[Option[CNV]].flatten),
+          copyNumberVariants = ngs.copyNumberVariants.map(_.mapAllTo[CNV]),
           dnaFusions         = None, // WARNING: Not in source model
           rnaFusions         = None, // WARNING: Not in source model
           rnaSeqs            = None  // WARNING: Not in source model
