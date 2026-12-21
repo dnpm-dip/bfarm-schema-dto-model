@@ -12,10 +12,10 @@ import play.api.libs.json.{
 }
 import de.dnpm.dip.coding.Code
 import de.dnpm.dip.model.{
+  EpisodeOfCare,
   Gender,
   HealthInsurance,
   Id,
-  Patient,
   Site
 }
 import de.dnpm.dip.service.mvh
@@ -46,7 +46,7 @@ final case class Metadata
   mvConsent: Metadata.MVConsent,
   researchConsents: List[Metadata.ResearchConsent],
   tanC: Id[TransferTAN],
-  localCaseId: Option[Id[Patient]],
+  localCaseId: Option[Id[EpisodeOfCare]],
   gender: Gender.Value,
   birthDate: YearMonth,
   addressAGS: String,
@@ -149,7 +149,6 @@ object Metadata
     schemaVersion: Option[String],
     presentationDate: LocalDate,
     scope: Option[mvh.BroadConsent],
-//    scope: Option[JsValue],
     noScopeJustification: Option[ResearchConsent.NoScopeJustification.Value]
   )
 

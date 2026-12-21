@@ -2,6 +2,7 @@ package de.dnpm.bfarm.model.base
 
 
 import java.net.URI
+import java.util.UUID.nameUUIDFromBytes
 import scala.reflect.ClassTag
 import cats.data.Ior
 import cats.syntax.either._
@@ -120,16 +121,20 @@ trait InverseBaseMappings[
 
   implicit val patientMapping: Metadata => Patient =
     metadata => Patient(
-      //TODO: The Patient-ID is not properly modelled in BfArM-Schema: current field "Metadata.localCaseId" is questionable for this purpose and not required.
-      // It thus has to be pulled out of thin air. Handling to be re-considered
-      id              = metadata.localCaseId.getOrElse(throw new IllegalStateException("Missing Patient ID")),
+      // The Patient-ID is not represented in the BfArM-Schema, so attempt to get it from the Patient reference on Consent resources,
+      // else fall back to generate one from attributes (submitterId,gender,birthdate,addressAGS) 
+      id              = metadata.researchConsents.flatMap(_.scope.flatMap(_.patient).map(_.id)).headOption.getOrElse(
+        Id[Patient](
+          nameUUIDFromBytes(s"${metadata.submission.submitterId}${metadata.gender}${metadata.birthDate}${metadata.addressAGS}".getBytes).toString
+        )
+      ),
       gender          = Coding(metadata.gender),
       birthDate       = metadata.birthDate,
-      dateOfDeath     = None, //TODO: check FollowUps for presence of dateOfDeath and update accordingly
+      dateOfDeath     = None, // Check FollowUps for presence of dateOfDeath and update accordingly
       managingSite    = config.site(metadata.submission.submitterId).map(code => Coding[Site](code.value)),
       healthInsurance = Patient.Insurance(
-        Coding[HealthInsurance.Type.Value](metadata.coverageType.value),
-        None
+        `type`    = Coding[HealthInsurance.Type.Value](metadata.coverageType.value),
+        reference = None
       ),
       address         = Some(Address(Address.MunicipalityCode(metadata.addressAGS)))
     )
