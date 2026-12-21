@@ -217,9 +217,9 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
       )
 
       val diagnoses = NonEmptyList.one(mainDiagnosis) ++
-        diagnosisOd.additionalDiagnoses.map(_.toList.map(coding =>
-          MTBDiagnosis(
-            id         = newId[MTBDiagnosis](1),
+        diagnosisOd.additionalDiagnoses.map(_.toList.zipWithIndex.map {
+          case (coding,idx) => MTBDiagnosis(
+            id         = newId[MTBDiagnosis](idx+2), // mainDiagnosis has index 1, thus idx+2 here
             patient    = patient,
             recordedOn = coding.date,
             `type`     = History(
@@ -237,7 +237,7 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
             histology = Some(List(Reference.to(histologyReport))),
             notes = None
           )
-        ))
+        })
         .getOrElse(List.empty)
 
 
