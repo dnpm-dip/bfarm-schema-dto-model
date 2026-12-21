@@ -199,12 +199,12 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
 
 
       val hpoTermsWithStatus = diagnosisRd.phenotypes.zipWithIndex.map {
-        case (hpoCoding,idx) => HPOTerm(
+        case (coding,idx) => HPOTerm(
           id         = newId[HPOTerm](idx+1),
           patient    = Reference.to(patient),
           recordedOn = Some(diagnosisRd.molecularBoardDecisionDate), //WARNING: How to infer recording date?
           onsetDate  = Some(diagnosisRd.symptomOnsetDate),
-          value      = hpoCoding,
+          value      = coding,
           status     = None 
         )
       }
@@ -217,12 +217,12 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
                   changes.foldLeft(hpoTerms){
         
                     // Append a "NewlyAdded" HPO-Term accordingly...
-                    case (acc,RDFollowUp.PhenotypeChange(coding,NewlyAdded)) =>
+                    case (acc,RDFollowUp.PhenotypeChange(coding,NewlyAdded)) if !acc.exists(_.value.code == coding.code) =>
                       acc :+ HPOTerm(
                         id         = newId[HPOTerm](acc.size+1),
                         patient    = Reference.to(patient),
                         recordedOn = Some(fu.followUpDate),
-                        onsetDate  = Some(diagnosisRd.symptomOnsetDate),
+                        onsetDate  = Some(diagnosisRd.symptomOnsetDate), // WARNING: Not in source model for specific HPO term, so use diagnosis.symptomOnsetDate
                         value      = coding,
                         status     = None 
                       )
