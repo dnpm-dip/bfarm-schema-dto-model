@@ -17,6 +17,7 @@ import de.dnpm.dip.model.{
   ExternalReference,
   GeneAlterationReference,
   History,
+  NGSReport,
   Patient,
   Period,
   Reference,
@@ -282,11 +283,30 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
 
       val hospitalization = priorRds.flatMap(NonEmptyList.fromList).map(_.mapTo[Hospitalization])
 
+      val priorDiagnosticReports =
+        priorRds.map(
+          _.zipWithIndex.flatMap {
+            case (priorRd,idx) => for {
+              date <- priorRd.diagnosticDate
+            } yield RDNGSReport(
+              id             = newId[RDNGSReport](idx+1),
+              patient        = Reference.to(patient),
+              issuedOn       = date,
+              `type`         = Coding(priorRd.genomicTestType.mapTo[NGSReport.Type.Value]),
+              sequencingInfo = None, // WARNING: Not represented in source model
+              conclusion     = diagnosticConclusion.get(priorRd.diagnosticResult).map(Coding(_)),
+              results        = None
+            )
+          }
+        )
+        .getOrElse(List.empty)
+          
+
       val ngsReport = for {
         molecular <- molecularData
         seqType   <- sequencingType.get(diagnosisRd.libraryType) 
       } yield RDNGSReport(
-        id             = newId[RDNGSReport](1),
+        id             = newId[RDNGSReport](priorDiagnosticReports.size+1),
         patient        = Reference.to(patient),
         issuedOn       = diagnosisRd.molecularBoardDecisionDate, // WARNING: How to infer date?
         `type`         = Coding(seqType),
@@ -376,16 +396,16 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
 
       mvh.Submission(
         RDPatientRecord(
-          patient,
-          NonEmptyList.one(episodeOfCare),
-          diagnoses,
-          gmfcsStatus,
-          hospitalization,
-          hpoTermsWithStatus,
-          ngsReport.map(List(_)),
-          carePlans,
-          followUps,
-          therapies = None // Not represented in source model
+          patient         = patient,
+          episodesOfCare  = NonEmptyList.one(episodeOfCare),
+          diagnoses       = diagnoses,
+          gmfcsStatus     = gmfcsStatus,
+          hospitalization = hospitalization,
+          hpoTerms        = hpoTermsWithStatus,
+          ngsReports      = Option(priorDiagnosticReports ++ ngsReport).filter(_.nonEmpty),
+          carePlans       = carePlans,
+          followUps       = followUps,
+          therapies       = None // Not represented in source model
         ),
         metadata,
         submittedAt = LocalDateTime.now

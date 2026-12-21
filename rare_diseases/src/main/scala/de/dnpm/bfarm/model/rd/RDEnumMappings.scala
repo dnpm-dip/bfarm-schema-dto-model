@@ -26,30 +26,6 @@ import RDMolecular.Variant.{
 trait RDEnumMappings extends EnumMappings
 {
 
-/*
-  implicit def widenEnumValueMappingToCoding[In <: Enumeration, Out <: Enumeration](
-    implicit
-    f: In#Value => Out#Value,
-    cs: CodeSystem[Out#Value]
-  ): In#Value => Coding[Out#Value] =
-    f.andThen(Coding(_))
-
-  implicit def narrowCodingEnumValueMapping[In <: CodedEnum, Out <: Enumeration](
-    implicit
-    f: In#Value => Out#Value,
-    companion: shapeless.Witness.Aux[In]
-  ): Coding[In#Value] => Out#Value =
-    f.compose(_.code.enumValue)
-
-  implicit def enumCodingMappingFromValueMapping[In <: CodedEnum, Out <: CodedEnum](
-    implicit 
-    f: In#Value => Out#Value,
-    companion: shapeless.Witness.Aux[In],
-    cs: CodeSystem[Out#Value]
-  ): Coding[In#Value] => Coding[Out#Value] =
-    f.compose[Coding[In#Value]](_.code.enumValue).andThen(Coding(_))
-*/
-
 
   implicit val diagnosisExtent: Map[RDDiagnosis.FamilyControlLevel.Value,RDCase.Diagnosis.Extent.Value] =
     Map(
@@ -86,7 +62,7 @@ trait RDEnumMappings extends EnumMappings
 
 
 /*
-  implicit val disgnosticAssessment: RDNGSReport.Conclusion.Value => PriorRD.DiagnosticAssessment.Value =
+  implicit val diagnosticAssessment: RDNGSReport.Conclusion.Value => PriorRD.DiagnosticAssessment.Value =
     Map(
       PartialPhenotype                       -> PriorRD.DiagnosticAssessment.PhenotypeNotCompletelyClarified,
       StructuralVariantWithUnclearBreakpoint -> PriorRD.DiagnosticAssessment.StructuralVariantWithUnclearBreakpoint,
@@ -97,6 +73,14 @@ trait RDEnumMappings extends EnumMappings
       _ => PriorRD.DiagnosticAssessment.Other
     )
 */
+
+  implicit val diagnosticConclusion: Map[RDCase.PriorRD.DiagnosticAssessment.Value,RDNGSReport.Conclusion.Value] =
+    Map(
+       RDCase.PriorRD.DiagnosticAssessment.PhenotypeNotCompletelyClarified        -> RDNGSReport.Conclusion.PartialPhenotype,
+       RDCase.PriorRD.DiagnosticAssessment.StructuralVariantWithUnclearBreakpoint -> RDNGSReport.Conclusion.StructuralVariantWithUnclearBreakpoint,
+       RDCase.PriorRD.DiagnosticAssessment.UnclearVariantInGeneticDisease         -> RDNGSReport.Conclusion.UnclearVariantInDisease,
+       RDCase.PriorRD.DiagnosticAssessment.NoPathogenicVariantDetected            -> RDNGSReport.Conclusion.NoPathogenicVariantDetected
+    )
 
    implicit val diagnosticType: Map[NGSReport.Type.Value,DiagnosticType.Value] =
      Map(
@@ -109,6 +93,9 @@ trait RDEnumMappings extends EnumMappings
        NGSReport.Type.GenomeLongRead  -> DiagnosticType.GenomeLongRead,
        NGSReport.Type.Other           -> DiagnosticType.Other
      )
+
+   implicit val ngsReportType: Map[DiagnosticType.Value,NGSReport.Type.Value] =
+     inverse(diagnosticType)
 
 
   implicit val hospitalizations: Map[NumberOfStays.Value,RDCase.PriorRD.Hospitalizations.Value] =
