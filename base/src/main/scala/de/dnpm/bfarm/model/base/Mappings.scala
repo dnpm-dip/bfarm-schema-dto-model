@@ -54,8 +54,6 @@ extends EnumMappings
       .map(_.`type`.code.enumValue)
       .collect { libraryType }
       .getOrElse(LibraryType.None)
-//      .map(_.`type`.code.enumValue.mapTo[LibraryType.Value])
-//      .getOrElse(LibraryType.None)
 
 
   protected implicit val metadataMapping: Submission[RecordType] => Metadata = {
@@ -85,19 +83,18 @@ extends EnumMappings
 
     val site = record.patient.managingSite.getOrElse(Site.local).code
 
+
     Metadata(
-      Metadata.Submission(
-        datetime.toLocalDate,
-        metadata.`type`,
-        config.submitterId(site),
-        config.dataNodeIds(useCase),
-        Option.when(performedSequencingType(record) != LibraryType.None)(
-          config.gdcId(site)
-        ),
-        useCase.mapTo[DiseaseType.Value]
+      submission = Metadata.Submission(
+        date                = datetime.toLocalDate,
+        `type`              = metadata.`type`,
+        submitterId         = config.submitterId(site),
+        clinicalDataNodeId  = config.dataNodeIds(useCase),
+        genomicDataCenterId = Option.when(performedSequencingType(record) != LibraryType.None)(config.gdcId(site)),
+        diseaseType         = useCase.mapTo[DiseaseType.Value]
       ),
-      record.patient.healthInsurance.`type`.code,
-      Metadata.MVConsent(
+      coverageType = record.patient.healthInsurance.`type`.code,
+      mvConsent = Metadata.MVConsent(
         metadata.modelProjectConsent.date,
         metadata.modelProjectConsent.version,
         metadata.modelProjectConsent.provisions.map(
@@ -108,7 +105,7 @@ extends EnumMappings
           )
         )
       ),
-      metadata.reasonResearchConsentMissing match {
+      researchConsents = metadata.reasonResearchConsentMissing match {
         case None =>
           metadata.researchConsents.map(
             _.map(
@@ -126,14 +123,14 @@ extends EnumMappings
           .getOrElse(List.empty)
         case Some(_) => List.empty
       },
-      metadata.transferTAN,
-      None,  // Don't transmit Patient.id (for now)
-      record.patient.gender.code,
-      YearMonth.from(record.patient.birthDate),
-      record.patient.address.map(_.municipalityCode.value).getOrElse(""),
-      indicationCarePlan.noSequencingPerformedReason.isEmpty,
-      indicationCarePlan.issuedOn,
-      indicationCarePlan.noSequencingPerformedReason.map(_.code.enumValue.mapTo[RejectionJustification.Value]),
+      tanC = metadata.transferTAN,
+      localCaseId = None,  // Don't transmit Patient.id (for now)
+      gender = record.patient.gender.code,
+      birthDate = YearMonth.from(record.patient.birthDate),
+      addressAGS = record.patient.address.map(_.municipalityCode.value).getOrElse(""),
+      decisionToInclude = indicationCarePlan.noSequencingPerformedReason.isEmpty,
+      molecularBoardDecisionDate = indicationCarePlan.issuedOn,
+      rejectionJustification = indicationCarePlan.noSequencingPerformedReason.map(_.code.enumValue.mapTo[RejectionJustification.Value]),
     )
   }
 

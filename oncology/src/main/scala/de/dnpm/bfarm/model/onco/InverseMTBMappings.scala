@@ -101,46 +101,6 @@ trait InverseMTBMappings extends InverseBaseMappings[OncologySubmission,MTBPatie
     )
 */
 
-/*
-final case class SystemicTherapyRecommendation
-  (
-    identifier: Id[SystemicTherapyRecommendation],
-    `type`: SystemicTherapyRecommendation.Type.Value,
-    substances: Set[Substance],
-    evidenceLevel: Code[LevelOfEvidence.Grading.Value],
-    evidenceLevelDetails: Set[Code[LevelOfEvidence.Addendum.Value]],
-    priority: Int,
-    variants: Option[List[Id[Variant]]],
-    therapeuticStrategy: SystemicTherapyRecommendation.Strategy.Value
-  )
-  implicit def therapyRecommendationMapping(
-    implicit
-    patient: Patient,
-    mainDiagnosis: MTBDiagnosis
-  ): OncologyPlan.SystemicTherapyRecommendation => MTBMedicationRecommendation =
-    rec => MTBMedicationRecommendation(
-      id = rec.identifier,
-      patient = patient,
-      reason = Some(Reference.to(mainDiagnosis)),
-      issuedOn = cp.carePlanOd.molecularBoardDecisionDate,
-      priority = Coding(rec.priority.mapTo[MTBRecommendation.Priority.Value]),
-      levelOfEvidence = Some(
-        LevelOfEvidence(
-          grading = Coding(rec.evidenceLevel.enumValue),
-          addendums = Some(rec.evidenceLevelDetails.map(code => Coding(code.enumValue))).filter(_.nonEmpty),
-          publications = None
-        )
-      ),
-      category = Some(rec.therapeuticStrategy.mapTo[Set[MTBMedicationRecommendation.Category.Value]].map(Coding(_))),
-      medication = rec.substances.mapAllTo[Coding[Medications]],
-      useType = Some(Coding(rec.`type`.mapTo[MTBMedicationRecommendation.UseType.Value])),
-      supportingVariants = rec.variants.map(_.map(id => GeneAlterationReference(Reference(id),None))),
-      supportingFindings = None // WARNING: Not in source model
-    )
-*/
-    
-
-
 
   override implicit val submissionMapping: OncologySubmission => mvh.Submission[MTBPatientRecord] = {
     case OncologySubmission(metaData,OncologyCase(diagnosisOd,priorDiagnostics,priorTherapies),molecularData,plan,followUp) =>
@@ -542,11 +502,11 @@ final case class SystemicTherapyRecommendation
            .toList
          )
 
-      val responses = for {
-        glResponses <- guidelineTherapyResponses.map(_.flatten)
-        mtbResponses <- mtbTherapyResponses.map(_.flatten)
-      } yield glResponses ++ mtbResponses
-
+      val responses = Some(
+        guidelineTherapyResponses.map(_.flatten).getOrElse(List.empty) ++
+        mtbTherapyResponses.map(_.flatten).getOrElse(List.empty)
+      )
+      .filter(_.nonEmpty)
 
       mvh.Submission(
         record = MTBPatientRecord(
