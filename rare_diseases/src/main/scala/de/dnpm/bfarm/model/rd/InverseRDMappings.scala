@@ -253,19 +253,20 @@ trait InverseRDMappings extends InverseBaseMappings[RDSubmission,RDPatientRecord
       )
 
 
-      val gmfcsStatus =
-        diagnosisRd.diagnosisGmfcs.zip(Some(diagnosisRd.molecularBoardDecisionDate))
-          .map(_ :: followUp.map(_.followUpRds.toList.flatMap(fu => fu.gmfcs.map(_ -> fu.followUpDate))).getOrElse(Nil))
-          .map(
-            _.zipWithIndex.map { 
-              case ((code,date),idx) => GMFCSStatus(
-                id            = newId[GMFCSStatus](idx),
-                patient       = Reference.to(patient),
-                effectiveDate = date,
-                value         = Coding[GMFCS.Value](code.value)
-              )
-            }
+      val gmfcsStatus = Option(
+        diagnosisRd.diagnosisGmfcs.map(_ -> diagnosisRd.molecularBoardDecisionDate).toList ++
+        followUp.map(_.followUpRds.toList.flatMap(fu => fu.gmfcs.map(_ -> fu.followUpDate))).getOrElse(Nil)
+      )
+      .map(
+        _.zipWithIndex.map { 
+          case ((code,date),idx) => GMFCSStatus(
+            id            = newId[GMFCSStatus](idx),
+            patient       = Reference.to(patient),
+            effectiveDate = date,
+            value         = Coding[GMFCS.Value](code.value)
           )
+        }
+      )
 
 
       val followUps = followUp.map(
