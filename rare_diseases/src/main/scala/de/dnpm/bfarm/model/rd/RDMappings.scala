@@ -249,12 +249,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
 
   protected implicit val rdFollowUp: RDPatientRecord => Option[RDFollowUps] = {
 
-    import RDDiagnosis.VerificationStatus.{
-      Confirmed,
-      Partial
-    }
-
-    val verified: RDDiagnosis.VerificationStatus.Value => Boolean = Set(Confirmed,Partial) 
+    import RDDiagnosis.VerificationStatus.Confirmed
 
     record =>
 
@@ -287,7 +282,7 @@ trait RDMappings extends Mappings[RDPatientRecord,RDSubmission] with RDEnumMappi
             .toList
           ),
           gmfcs.map(_.value.code),
-          record.diagnoses.map(_.verificationStatus.code.enumValue).exists(verified),
+          record.diagnoses.exists(_.verificationStatus.code.enumValue == Confirmed),
           record.diagnoses.head.notes.flatMap(_.lastOption),
           record.patient.vitalStatus.code.enumValue,
           record.patient.dateOfDeath.map(YearMonth.from)
